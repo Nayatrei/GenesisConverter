@@ -2,8 +2,8 @@ import {
     DEFAULT_AMS_PRINT_STYLE,
     getAmsPrintStylePreset,
     normalizeAmsPrintStyle
-} from '../config.js?v=r-09bfffa74eadf02c';
-import { waitForBrowserPaint } from './bambu-send-progress.js?v=r-09bfffa74eadf02c';
+} from '../config.js?v=r-452a6e18432f1817';
+import { waitForBrowserPaint } from './bambu-send-progress.js?v=r-452a6e18432f1817';
 
 const STYLE_HELPERS = Object.freeze({
     'raised-efficient': '2.4mm base with a 0.6mm color surface. Keeps the raised look while limiting AMS swaps.',

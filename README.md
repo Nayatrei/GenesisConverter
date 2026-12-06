@@ -13,21 +13,21 @@ central gateway allowlist, Agent-token workflow, and deployment checks.
 
 ## Tabs
 
-The owner-approved **Immersive Stage** direction uses shared dark/lilac tokens,
-the same horizontal navigation on Home, tools and guides, and full-width main
-workflows. Input, settings and downloads are available directly in the main
-content on desktop and mobile, without a side panel or settings drawer. The
-shared company footer follows the workspace footer guide. See
-[`docs/immersive-stage-review.md`](docs/immersive-stage-review.md) for the
-review evidence and release notes.
+The **Gothic Scroll Book** UI uses a closed cover on Home and parchment
+chapters for the six tools. Desktop shows the shared tool navigation inline;
+compact layouts use a keyboard-accessible Tools button. Each tool lays out its
+own working surface: input, settings, and output stay in normal page flow,
+and the shared company footer follows the workspace footer guide. See
+[`docs/gothic-scroll-book.md`](docs/gothic-scroll-book.md).
 
-The frontend is a client-side multi-tab app served by a lightweight Node transfer server. Every clean tab URL has a matching static entrypoint (`3d-obj.html`, `logo.html`, `raster.html`, `bulk.html`, and `pdf.html`). Those files share one synchronized app shell and select the active tab from the URL. Run `npm run sync:entrypoints` after changing `3d-obj.html`; the test suite rejects drift between entrypoints. Each tab's content is an HTML partial in `modules/tabs/html/` driven by a controller in `modules/tabs/`:
+The frontend is a client-side multi-tab app served by a lightweight Node transfer server. Every clean tool URL has a matching static entrypoint (`3d-obj.html`, `logo.html`, `raster.html`, `bulk.html`, `pdf.html`, and `annotate.html`). Those files share one synchronized app shell and select the active chapter from the URL. Run `npm run build` after changing the shell or tool assets to synchronize the entrypoints and cache version. Each chapter's content is an HTML partial in `modules/tabs/html/` driven by a controller in `modules/tabs/`:
 
 - **Logo** — HTML or PNG input → color-layered SVG → Three.js 3D preview → OBJ / 3MF / STL export. Backing-plate and per-layer thickness controls for multi-filament AMS printing.
-- **SVG** — Image tracing via ImageTracer.js with presets for 3D-print, sharp detail, silhouette, multi-color.
-- **Raster** — Raster-level color quantization utilities.
-- **Bulk** — Batch conversion across multiple inputs.
-- **PDF** — The first task, **Reduce Size**, automatically measures a flattened viewing copy when one PDF is selected. A clean split layout keeps upload/settings on the left and size comparison, page count and the primary Download copy action together on the right. The result sticks below the existing navigation only when it fits the desktop viewport; narrow or tall results remain in normal page flow. Flattening preserves supported page content and searchable text, paints supported form/comment appearances, and removes links and interactive extras. Brief mode-specific feature-loss notices stay visible without a confirmation checkbox; technical details are expandable and completed copies download directly. Standard compression that keeps text and links remains available in optional settings, alongside image-only mode. Other tasks combine and arrange pages, convert between images and PDF, and read scanned text. Quality presets, measured byte savings and a separate unchanged-original download keep the flow simple. All compression runs locally without an account or upload; signed/encrypted or unsupported documents fail without modifying the source. A smaller file is never guaranteed.
+- **Bambu 3D** — Image tracing and color-layered models with an interactive print preview and separate Fit model and Fit bed views.
+- **Raster** — Crop, rotate, adjust, and resize an image before JPG, PNG, WebP, or TGA export.
+- **Bulk** — Configure a folder's shared transformations, compare estimated size and download a ZIP.
+- **PDF** — **Reduce Size** automatically measures a Flattened · Balanced copy as soon as one PDF is opened. Original size, measured copy size, and Download copy follow in one reading order; Standard and Image-only modes are optional. Other tasks combine and arrange pages, convert between images and PDF, and read scanned text. Processing runs on the device. Flattening may remove interactive elements; the source remains unchanged, and a smaller copy is not guaranteed.
+- **Annotate** — Draw, add text and shapes, blur regions, and frame an image before export.
 
 ## 3D export formats
 

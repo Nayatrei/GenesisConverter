@@ -29,10 +29,10 @@ let tesseractPromise = null;
 
 async function getPdfJs() {
     if (!pdfJsPromise) {
-        pdfJsPromise = import('../../vendor/pdfjs/pdf.min.mjs?v=r-09bfffa74eadf02c')
+        pdfJsPromise = import('../../vendor/pdfjs/pdf.min.mjs?v=r-452a6e18432f1817')
             .then((pdfjs) => {
                 pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-                    '../../vendor/pdfjs/pdf.worker.min.mjs?v=r-09bfffa74eadf02c',
+                    '../../vendor/pdfjs/pdf.worker.min.mjs?v=r-452a6e18432f1817',
                     import.meta.url
                 ).href;
                 return pdfjs;
@@ -47,7 +47,7 @@ async function getPdfJs() {
 
 async function getTesseract() {
     if (!tesseractPromise) {
-        tesseractPromise = import('../../vendor/tesseract/tesseract.esm.min.js?v=r-09bfffa74eadf02c')
+        tesseractPromise = import('../../vendor/tesseract/tesseract.esm.min.js?v=r-452a6e18432f1817')
             .catch((error) => {
                 tesseractPromise = null;
                 throw error;
@@ -101,6 +101,13 @@ export function createPdfOcrController({
             pdfElements.ocrDropzone.setAttribute('aria-busy', String(isWorking));
             if (ocr.fileName) pdfElements.ocrDropzone.title = ocr.fileName;
             else pdfElements.ocrDropzone.removeAttribute('title');
+        }
+        if (pdfElements.ocrFileName) {
+            pdfElements.ocrFileName.hidden = !hasFile;
+            if (pdfElements.ocrFileName.textContent !== ocr.fileName) pdfElements.ocrFileName.textContent = ocr.fileName;
+        }
+        if (pdfElements.ocrImportLabel) {
+            pdfElements.ocrImportLabel.textContent = hasFile ? 'Replace file' : 'Choose a scanned PDF or image';
         }
 
         if (pdfElements.ocrLanguage) {
@@ -171,10 +178,7 @@ export function createPdfOcrController({
         if (ocr.status === 'cancelled') {
             return 'Reading stopped. Your file is still ready if you want to try again.';
         }
-        if (ocr.file) {
-            return `${ocr.fileName} is ready. The file stays on this device.`;
-        }
-        return 'Choose one PDF, JPG, PNG, or WEBP file. Your file is not uploaded.';
+        return '';
     }
 
     function setFileList(fileList) {
@@ -205,7 +209,7 @@ export function createPdfOcrController({
         state.pdf.ocr.text = '';
         state.pdf.ocr.status = 'ready';
         state.pdf.ocr.progress = 0;
-        statusMessage = `${state.pdf.ocr.fileName} is ready. The file stays on this device.`;
+        statusMessage = '';
         render();
     }
 
@@ -250,7 +254,7 @@ export function createPdfOcrController({
     async function createWorker(language, logger) {
         const workerOptions = {
             logger,
-            workerPath: new URL('../../vendor/tesseract/worker.min.js?v=r-09bfffa74eadf02c', import.meta.url).href,
+            workerPath: new URL('../../vendor/tesseract/worker.min.js?v=r-452a6e18432f1817', import.meta.url).href,
             corePath: OCR_CORE_PATH,
             langPath: OCR_LANG_PATH
         };
@@ -592,7 +596,8 @@ export function createPdfOcrController({
 
         listen(pdfElements.ocrDropzone, 'dragover', (event) => {
             event.preventDefault();
-            if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+            event.stopPropagation();
+            if (event.dataTransfer) event.dataTransfer.dropEffect = state.pdf.ocr.status === 'working' ? 'none' : 'copy';
             if (state.pdf.ocr.status !== 'working') {
                 pdfElements.ocrDropzone.classList.add('drag-over');
             }
@@ -606,15 +611,14 @@ export function createPdfOcrController({
 
         listen(pdfElements.ocrDropzone, 'drop', (event) => {
             event.preventDefault();
+            event.stopPropagation();
             pdfElements.ocrDropzone.classList.remove('drag-over');
             setFileList(event.dataTransfer?.files);
         });
 
         listen(pdfElements.ocrLanguage, 'change', (event) => {
             state.pdf.ocr.language = normalizeLanguage(event.target.value);
-            statusMessage = state.pdf.ocr.file
-                ? `${state.pdf.ocr.fileName} is ready. The file stays on this device.`
-                : '';
+            statusMessage = '';
             render();
         });
 

@@ -28,6 +28,7 @@ const EXPORT_FORMATS = {
 
 // Which option rows the toolbar exposes for each tool.
 const TOOL_OPTIONS = {
+    scroll: [],
     pen: ['stroke'],
     line: ['stroke'],
     arrow: ['stroke'],
@@ -39,6 +40,7 @@ const TOOL_OPTIONS = {
 };
 
 const TOOL_HINTS = {
+    scroll: 'Swipe to scroll. Choose a tool to draw.',
     pen: 'Drag to draw freehand.',
     line: 'Drag from one point to another.',
     arrow: 'Drag to place an arrow — the head lands where you release.',
@@ -96,8 +98,8 @@ export function createAnnotateTabController({
 }) {
     const dom = {
         panel: document.getElementById('tab-annotate'),
-        emptyState: document.getElementById('annotate-empty-state'),
         content: document.getElementById('annotate-content'),
+        options: document.getElementById('annotate-options'),
         canvas: document.getElementById('annotate-canvas'),
         canvasFrame: document.getElementById('annotate-canvas-frame'),
         textInput: document.getElementById('annotate-text-input'),
@@ -136,7 +138,7 @@ export function createAnnotateTabController({
     const isMounted = Boolean(dom.panel && dom.canvas);
 
     const editor = {
-        tool: 'pen',
+        tool: window.matchMedia('(pointer: coarse)').matches ? 'scroll' : 'pen',
         objects: [],
         redoStack: [],
         draft: null,
@@ -181,7 +183,6 @@ export function createAnnotateTabController({
     function syncEmptyState() {
         if (!isMounted) return;
         const hasImage = hasSingleImageLoaded() && isImageReady();
-        dom.emptyState?.classList.toggle('hidden', hasImage);
         dom.content?.classList.toggle('hidden', !hasImage);
         [dom.savePngBtn, dom.saveJpgBtn, dom.saveWebpBtn].forEach((button) => {
             if (button) button.disabled = !hasImage;
@@ -202,6 +203,7 @@ export function createAnnotateTabController({
     function syncOptionRows() {
         if (!isMounted) return;
         const active = TOOL_OPTIONS[editor.tool] || [];
+        if (dom.options) dom.options.hidden = active.length === 0;
         dom.optionRows.forEach((row) => {
             row.classList.toggle('hidden', !active.includes(row.dataset.annotateOption));
         });
@@ -210,10 +212,13 @@ export function createAnnotateTabController({
 
     function setTool(tool) {
         if (!TOOL_OPTIONS[tool]) return;
+        cancelDraft();
         commitPendingText();
         editor.tool = tool;
         dom.toolButtons.forEach((button) => {
-            button.classList.toggle('active', button.dataset.annotateTool === tool);
+            const selected = button.dataset.annotateTool === tool;
+            button.classList.toggle('active', selected);
+            button.setAttribute('aria-pressed', String(selected));
         });
         dom.canvas?.setAttribute('data-tool', tool);
         syncOptionRows();
@@ -614,7 +619,7 @@ export function createAnnotateTabController({
     }
 
     function handlePointerDown(event) {
-        if (!isMounted || !isImageReady()) return;
+        if (!isMounted || !isImageReady() || editor.tool === 'scroll' || editor.pointerId != null) return;
         if (event.button !== undefined && event.button > 0) return;
 
         const position = getPointerPosition(event);
@@ -661,11 +666,14 @@ export function createAnnotateTabController({
         else render();
     }
 
-    function cancelDraft() {
-        if (!editor.draft) return;
+    function cancelDraft(event) {
+        if (!editor.draft || (event?.pointerId != null && event.pointerId !== editor.pointerId)) return false;
+        const pointer = editor.pointerId;
         editor.draft = null;
         editor.pointerId = null;
+        if (pointer != null && dom.canvas.hasPointerCapture?.(pointer)) dom.canvas.releasePointerCapture(pointer);
         render();
+        return true;
     }
 
     async function exportImage(type) {
@@ -781,6 +789,7 @@ export function createAnnotateTabController({
         dom.canvas.addEventListener('pointermove', handlePointerMove);
         dom.canvas.addEventListener('pointerup', handlePointerUp);
         dom.canvas.addEventListener('pointercancel', cancelDraft);
+        dom.canvas.addEventListener('lostpointercapture', cancelDraft);
 
         if (dom.textInput) {
             dom.textInput.addEventListener('keydown', (event) => {
@@ -798,6 +807,10 @@ export function createAnnotateTabController({
 
         document.addEventListener('keydown', (event) => {
             if (state.activeTab !== 'annotate') return;
+            if (event.key === 'Escape' && !event.defaultPrevented && cancelDraft()) {
+                event.preventDefault();
+                return;
+            }
             if (String(event.key).toLowerCase() !== 'z') return;
             if (!event.metaKey && !event.ctrlKey) return;
             const target = event.target;

@@ -1,24 +1,6 @@
                     <!-- Raster Tab Content -->
                     <div id="tab-raster" class="export-panel hidden raster-v2">
 
-                        <!-- Empty state shown when no image is loaded -->
-                        <div id="raster-empty-state" class="raster-card-dropzone" onclick="document.getElementById('file-input').click()">
-                            <div class="raster-card-dropzone-inner">
-                                <svg class="raster-card-dropzone-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
-                                </svg>
-                                <p class="raster-card-dropzone-title">Drop image here</p>
-                                <p class="raster-card-dropzone-sub">PNG, JPG, HEIC, SVG, WEBP, GIF, BMP, AVIF &amp; more</p>
-                                <div class="raster-card-dropzone-divider"><span>or</span></div>
-                                <button class="raster-card-dropzone-btn btn-primary" onclick="event.stopPropagation(); document.getElementById('file-input').click()">
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
-                                    </svg>
-                                    Import from Device
-                                </button>
-                            </div>
-                        </div>
-
                         <!-- Original image preview (shown when image is loaded, replaces dropzone) -->
                         <div id="raster-original-preview" class="raster-original-preview hidden" onclick="document.getElementById('file-input').click()" title="Click to load a different image">
                             <img id="raster-original-img" class="raster-original-img" alt="Original">
@@ -32,11 +14,11 @@
 
                         <!-- Content shown when image is loaded -->
                         <div id="raster-content" class="hidden raster-loaded-layout">
-
+                          <div class="raster-edit-surface">
                             <!-- ① Channel Preview -->
                             <div class="raster-preview-block">
                                 <!-- Transform toolbar -->
-                                <div class="raster-edit-toolbar" role="toolbar" aria-label="Image transforms">
+                                <div class="raster-edit-toolbar" role="group" aria-label="Image editing controls">
                                     <div class="raster-edit-group">
                                         <button id="raster-rotate-ccw" type="button" class="raster-edit-btn" title="Rotate 90° left" aria-label="Rotate 90 degrees left">
                                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -81,6 +63,7 @@
                                             <span>Revert</span>
                                         </button>
                                     </div>
+                                    <a class="folio-jump-export" href="#download-footer">Go to export <span aria-hidden="true">↓</span></a>
                                 </div>
 
                                 <!-- RGBA Segmented Control -->
@@ -151,8 +134,29 @@
                                     <span id="original-file-size" class="raster-info-value">—</span>
                                 </div>
                             </div>
+                          </div>
 
-                            <!-- ③ Color Adjustments -->
+                          <div class="raster-settings-stack">
+                            <div class="raster-control-block">
+                                <div class="raster-control-header">
+                                    <span class="raster-control-title">Output Scale</span>
+                                </div>
+                                <div class="raster-chips-row">
+                                    <button class="resize-chip" data-scale="25">25%</button>
+                                    <button class="resize-chip" data-scale="50">50%</button>
+                                    <button class="resize-chip" data-scale="100">100%</button>
+                                    <button class="resize-chip" data-scale="200">200%</button>
+                                    <button class="resize-chip" data-scale="300">300%</button>
+                                </div>
+                                <div class="raster-custom-row">
+                                    <label class="raster-custom-label" for="resize-custom">Custom</label>
+                                    <input id="resize-custom" type="number" min="1" max="500" class="raster-custom-input" placeholder="100">
+                                    <span class="raster-custom-unit">%</span>
+                                    <button id="apply-custom-resize" class="raster-apply-btn">Apply</button>
+                                </div>
+                            </div>
+
+                            <!-- Color Adjustments -->
                             <div class="raster-control-block raster-adjust-block">
                                 <div class="raster-control-header">
                                     <span class="raster-control-title">Color Adjustments</span>
@@ -209,27 +213,7 @@
                                 </div>
                             </div>
 
-                            <!-- ④ Output Scale -->
-                            <div class="raster-control-block">
-                                <div class="raster-control-header">
-                                    <span class="raster-control-title">Output Scale</span>
-                                </div>
-                                <div class="raster-chips-row">
-                                    <button class="resize-chip" data-scale="25">25%</button>
-                                    <button class="resize-chip" data-scale="50">50%</button>
-                                    <button class="resize-chip" data-scale="100">100%</button>
-                                    <button class="resize-chip" data-scale="200">200%</button>
-                                    <button class="resize-chip" data-scale="300">300%</button>
-                                </div>
-                                <div class="raster-custom-row">
-                                    <span class="raster-custom-label">Custom</span>
-                                    <input id="resize-custom" type="number" min="1" max="500" class="raster-custom-input" placeholder="100">
-                                    <span class="raster-custom-unit">%</span>
-                                    <button id="apply-custom-resize" class="raster-apply-btn">Apply</button>
-                                </div>
-                            </div>
-
-                            <!-- ⑤ Export Size Preview -->
+                            <!-- Export Size Preview -->
                             <div class="raster-export-block">
                                 <div class="raster-export-header-row">
                                     <span class="raster-export-at-label">Exporting at</span>
@@ -259,11 +243,11 @@
                                     </div>
                                 </div>
                             </div>
-
+                          </div>
                         </div><!-- end raster-content -->
                     </div><!-- end tab-raster -->
 
-<footer id="download-footer" data-tab-footer="raster" class="hidden raster-dl-footer raster-v2">
+<footer id="download-footer" data-tab-footer="raster" class="hidden raster-dl-footer raster-v2" tabindex="-1" aria-label="Export image">
     <div class="raster-dl-grid">
         <!-- JPG -->
         <div class="raster-dl-item">

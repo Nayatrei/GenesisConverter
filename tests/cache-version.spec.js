@@ -45,6 +45,7 @@ test('tool entrypoints use the stable bootstrap and one release version', () => 
     );
     expect(canonical).toContain(`href="style.css?v=${manifest.version}"`);
     expect(canonical).toContain(`href="stage-theme.css?v=${manifest.version}"`);
+    expect(canonical).toContain(`href="folio.css?v=${manifest.version}"`);
     for (const filename of ['3d-obj.html', 'index.html', 'guides/index.html', 'guides/image-to-stl.html', 'guides/logo-to-3mf.html']) {
         expect(fs.readFileSync(path.join(ROOT, filename), 'utf8')).toContain(`src="/site-chrome.js?v=${manifest.version}"`);
     }

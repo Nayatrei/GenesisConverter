@@ -4,23 +4,22 @@
                             <section class="bulk-shell bulk-shell--preview">
                                 <div class="bulk-core">
                                     <header class="bulk-section-head">
-                                        <span class="bulk-eyebrow">Output</span>
-                                        <h4 class="bulk-section-title">Bulk Preview</h4>
+                                        <h4 class="bulk-section-title">Batch settings</h4>
                                     </header>
 
-                                    <div class="bulk-format-tabs" role="tablist" aria-label="Bulk Export Format">
-                                        <button type="button" class="bulk-format-tab active" data-format="jpg">JPG</button>
-                                        <button type="button" class="bulk-format-tab" data-format="png">PNG</button>
-                                        <button type="button" class="bulk-format-tab" data-format="webp">WEBP</button>
-                                        <button type="button" class="bulk-format-tab" data-format="tga">TGA</button>
+                                    <div class="bulk-format-tabs" role="group" aria-label="Bulk export format">
+                                        <button type="button" class="bulk-format-tab active" data-format="jpg" aria-pressed="true">JPG</button>
+                                        <button type="button" class="bulk-format-tab" data-format="png" aria-pressed="false">PNG</button>
+                                        <button type="button" class="bulk-format-tab" data-format="webp" aria-pressed="false">WEBP</button>
+                                        <button type="button" class="bulk-format-tab" data-format="tga" aria-pressed="false">TGA</button>
                                     </div>
 
                                     <div class="bulk-controls-card bulk-controls-card-inline">
                                         <div class="bulk-controls-label">Export Controls</div>
                                         <div class="bulk-resize-block">
-                                            <div class="bulk-resize-mode-tabs" role="tablist" aria-label="Bulk Resize Mode">
-                                                <button type="button" class="bulk-resize-mode-tab active" data-mode="scale">Scale %</button>
-                                                <button type="button" class="bulk-resize-mode-tab" data-mode="fixed">Fixed Size</button>
+                                            <div class="bulk-resize-mode-tabs" role="group" aria-label="Bulk resize mode">
+                                                <button type="button" class="bulk-resize-mode-tab active" data-mode="scale" aria-pressed="true">Scale %</button>
+                                                <button type="button" class="bulk-resize-mode-tab" data-mode="fixed" aria-pressed="false">Fixed size</button>
                                             </div>
 
                                             <div class="bulk-resize-panel" data-mode-panel="scale">
@@ -79,7 +78,14 @@
                                                 <span class="bulk-toggle-label">Preserve File Names</span>
                                             </label>
 
-                                            <button id="bulk-download-btn" class="bulk-cta" disabled>
+                                        </div>
+                                        <div class="folio-bulk-export">
+                                            <div class="folio-bulk-result">
+                                                <p id="bulk-export-count"></p>
+                                                <strong id="bulk-total-saved">—</strong>
+                                                <span id="bulk-total-saved-percent"></span>
+                                            </div>
+                                            <button id="bulk-download-btn" class="bulk-cta" type="button" disabled>
                                                 <span class="bulk-cta-label">Download Bulk ZIP</span>
                                                 <span class="bulk-cta-icon" aria-hidden="true">
                                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>
@@ -95,7 +101,7 @@
                                             <span id="bulk-transform-readout" class="bulk-edit-readout">No transform</span>
                                         </div>
 
-                                        <div class="bulk-edit-toolbar" role="toolbar" aria-label="Batch transforms">
+                                        <div class="bulk-edit-toolbar" role="group" aria-label="Batch transforms">
                                             <div class="bulk-edit-group">
                                                 <button id="bulk-rotate-ccw" type="button" class="bulk-edit-btn" title="Rotate every image 90° left" aria-label="Rotate every image 90 degrees left">
                                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -179,13 +185,6 @@
                                         <span id="bulk-selected-chip" class="bulk-selected-chip">No selection</span>
                                     </header>
 
-                                    <!-- Hero saved-size -->
-                                    <div class="bulk-hero">
-                                        <div class="bulk-hero-label">Size difference</div>
-                                        <div id="bulk-total-saved" class="bulk-hero-value">—</div>
-                                        <div id="bulk-total-saved-percent" class="bulk-hero-meta">—</div>
-                                    </div>
-
                                     <div class="bulk-dashboard-grid">
                                         <div class="bulk-dashboard-stat bulk-dashboard-stat--wide">
                                             <div class="bulk-summary-label">Folder</div>
@@ -208,7 +207,7 @@
                                             <div id="bulk-est-output" class="bulk-dashboard-value">—</div>
                                         </div>
                                         <div class="bulk-dashboard-stat">
-                                            <div class="bulk-summary-label">Saved</div>
+                                            <div class="bulk-summary-label">Size difference</div>
                                             <div id="bulk-est-original" class="bulk-dashboard-value">—</div>
                                         </div>
                                     </div>

@@ -92,6 +92,42 @@ test('PDF tab is registered as fifth tab and hides image import sidebar', async 
     await expect(page.locator('#pdf-step-review')).toBeHidden();
 });
 
+test('PDF combine can jump to export and back without changing the document or opening the name input', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 760 });
+    await page.goto('/pdf');
+    await page.locator('[data-pdf-task="combine"]').click();
+    const shortcut = page.getByRole('link', { name: 'Go to export settings' });
+    const destination = page.getByRole('heading', { name: 'PDF export settings' });
+    const outputName = page.getByRole('textbox', { name: 'Output name' });
+    const save = page.getByRole('button', { name: 'Save combined PDF' });
+    await expect(shortcut).toBeHidden();
+
+    await addPdfFiles(page, [
+        { name: 'chapter-one.pdf', mimeType: 'application/pdf', buffer: await buildPdfBuffer('One', [[420, 300], [380, 290]]) },
+        { name: 'chapter-two.pdf', mimeType: 'application/pdf', buffer: await buildPdfBuffer('Two', [[410, 320]]) }
+    ]);
+    await shortcut.focus();
+    await page.keyboard.press('Enter');
+    await expect(destination).toBeFocused();
+    await expect(save).toBeInViewport();
+    await expect(page.locator('[data-pdf-step="1"]')).toHaveAttribute('aria-current', 'step');
+    await page.keyboard.press('Tab');
+    await expect(outputName).toBeFocused();
+
+    await page.getByRole('link', { name: 'Back to selected pages' }).click();
+    await expect(shortcut).toBeFocused();
+    await expect(page.locator('#pdf-page-count')).toHaveText('3');
+    await expect(page).toHaveURL(/\/pdf$/);
+    await page.getByRole('button', { name: 'Clear selection' }).click();
+    await expect(shortcut).toBeHidden();
+    await expect(save).toBeDisabled();
+    await page.getByRole('button', { name: 'Select all' }).click();
+    await expect(shortcut).toBeVisible();
+    await page.locator('[data-pdf-task="pdf-images"]').click();
+    await expect(shortcut).toBeHidden();
+    await expect(destination).toBeHidden();
+});
+
 test('tab slugs support direct visits and browser history', async ({ page }) => {
     await page.goto('/bulk');
     await expect(page).toHaveURL(/\/bulk$/);
@@ -153,10 +189,15 @@ test('PDF guided finish arranges, rotates, finishes, reviews, and downloads outp
     await page.locator('#pdf-rotate-right-btn').click();
 
     await rowFor(page, 'beta.pdf').locator('[data-action="move-up"]').click();
+    await expect(rowFor(page, 'beta.pdf').locator('.pdf-range-input')).toBeFocused();
     await page.locator('#pdf-output-name').fill('combined-check.pdf');
 
-    await page.locator('#pdf-next-btn').click();
+    await page.getByRole('button', { name: 'Add finishing (optional)', exact: true }).focus();
+    await page.keyboard.press('Enter');
     await expect(page.locator('#pdf-step-finish')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Finishing tools' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('tab', { name: 'Signature' })).toBeFocused();
     await expect(page.locator('#pdf-finish-page-label')).toContainText('Output');
 
     await page.locator('#pdf-signature-enabled').locator('..').click();
@@ -177,6 +218,7 @@ test('PDF guided finish arranges, rotates, finishes, reviews, and downloads outp
 
     await page.locator('#pdf-next-btn').click();
     await expect(page.locator('#pdf-step-review')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Review the finished document' })).toBeFocused();
     await expect(page.locator('#pdf-review-page-count')).toHaveText('4');
     await expect(page.locator('#pdf-review-edit-count')).toHaveText('3');
     await expect(page.locator('#pdf-merge-btn')).toBeVisible();

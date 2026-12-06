@@ -1,9 +1,9 @@
-import { createAnnotateTabController } from './modules/tabs/annotate-tab.js?v=r-09bfffa74eadf02c';
-import { createBulkTabController } from './modules/tabs/bulk-tab.js?v=r-09bfffa74eadf02c';
-import { createRasterTabController } from './modules/tabs/raster-tab.js?v=r-09bfffa74eadf02c';
-import { createSvgTabController } from './modules/tabs/svg-tab.js?v=r-09bfffa74eadf02c';
-import { createLogoTabController } from './modules/tabs/logo-tab.js?v=r-09bfffa74eadf02c';
-import { createPdfTabController } from './modules/tabs/pdf-tab.js?v=r-09bfffa74eadf02c';
+import { createAnnotateTabController } from './modules/tabs/annotate-tab.js?v=r-452a6e18432f1817';
+import { createBulkTabController } from './modules/tabs/bulk-tab.js?v=r-452a6e18432f1817';
+import { createRasterTabController } from './modules/tabs/raster-tab.js?v=r-452a6e18432f1817';
+import { createSvgTabController } from './modules/tabs/svg-tab.js?v=r-452a6e18432f1817';
+import { createLogoTabController } from './modules/tabs/logo-tab.js?v=r-452a6e18432f1817';
+import { createPdfTabController } from './modules/tabs/pdf-tab.js?v=r-452a6e18432f1817';
 import {
     getDataUrlSize,
     getFileStem,
@@ -11,16 +11,16 @@ import {
     IMPORTABLE_IMAGE_PROMPT,
     isImportableImageFile,
     normalizeImageBlob
-} from './modules/raster-utils.js?v=r-09bfffa74eadf02c';
+} from './modules/raster-utils.js?v=r-452a6e18432f1817';
 // Only the classifier is imported eagerly — it is a few string checks. The
 // ~1.4 MB libheif WebAssembly build behind decodeHeicToBlob stays unloaded
 // until the HEIC branch below actually asks for it.
-import { isHeicFile } from './modules/shared/heic.js?v=r-09bfffa74eadf02c';
-import { createElements } from './modules/app-elements.js?v=r-09bfffa74eadf02c';
-import { createState } from './modules/app-state.js?v=r-09bfffa74eadf02c';
-import { applyTabCase, TAB_CASES } from './modules/tab-cases.js?v=r-09bfffa74eadf02c';
-import { bindMagnetPocketControls } from './modules/shared/magnet-pocket-controls.js?v=r-09bfffa74eadf02c';
-import { mountStageLayout } from './modules/stage-layout.js?v=r-09bfffa74eadf02c';
+import { isHeicFile } from './modules/shared/heic.js?v=r-452a6e18432f1817';
+import { createElements } from './modules/app-elements.js?v=r-452a6e18432f1817';
+import { createState } from './modules/app-state.js?v=r-452a6e18432f1817';
+import { applyTabCase, TAB_CASES } from './modules/tab-cases.js?v=r-452a6e18432f1817';
+import { bindMagnetPocketControls } from './modules/shared/magnet-pocket-controls.js?v=r-452a6e18432f1817';
+import { createSourceDisclosure, mountStageLayout } from './modules/stage-layout.js?v=r-452a6e18432f1817';
 
 async function loadTabPartials() {
     const appVersion = window.__GENESIS_APP_VERSION__
@@ -61,6 +61,9 @@ async function initializeApplication() {
         pdf: 'pdf',
         annotate: 'annotate'
     });
+    const chapterOrder = Object.keys(TAB_SLUGS);
+    const nextChapterLink = document.querySelector('[data-next-chapter]');
+    const nextChapterLabel = nextChapterLink?.querySelector('[data-next-chapter-label]');
 
     function getTabFromPathname(pathname = window.location.pathname) {
         const pageName = pathname.split('/').filter(Boolean).pop()?.replace(/\.html$/i, '').toLowerCase() || '';
@@ -396,8 +399,20 @@ async function initializeApplication() {
         // sections (column 1) plus the tab button, export panel, footer, and
         // original-image panel (column 2), the accent color, and the case strip.
         applyCurrentTabCase();
+        syncSourceDisclosure(target);
         syncWorkspaceView();
+        document.getElementById('workspace-drop-notice')?.replaceChildren();
+        document.getElementById('workspace-source-controls')?.classList.remove('drag-over');
         updateSegmentedControlIndicator();
+        if (nextChapterLink) {
+            const next = chapterOrder[chapterOrder.indexOf(target) + 1];
+            nextChapterLink.hidden = !next;
+            if (next) {
+                nextChapterLink.dataset.nextChapter = next;
+                nextChapterLink.href = `/${TAB_SLUGS[next]}`;
+                if (nextChapterLabel) nextChapterLabel.textContent = `Next · ${TAB_CASES[next].label}`;
+            }
+        }
 
         // Explicit per-tab dispatch. The old else-chain fell through to the bulk
         // tab whenever svg/raster were opened without an image, so switching to
@@ -428,15 +443,10 @@ async function initializeApplication() {
         }
     }
 
-    function loadImage(src, name) {
+    function loadImage(src, name, { format, size } = {}) {
         state.originalImageUrl = name;
-
-        if (!state.originalImageFormat) {
-            state.originalImageFormat = getImageFormat(name, src);
-        }
-        if (!state.originalImageSize) {
-            state.originalImageSize = getDataUrlSize(src);
-        }
+        state.originalImageFormat = format || getImageFormat(name, src);
+        state.originalImageSize = size ?? getDataUrlSize(src);
 
         // Every tab reads the same <img>, so stamp a new generation. Tabs compare
         // it against their own tracedSourceGeneration on activation and discard
@@ -451,9 +461,10 @@ async function initializeApplication() {
         }
     }
 
-    function resetImageInfo() {
-        state.originalImageFormat = null;
-        state.originalImageSize = null;
+    function reportImageImportFailure(reason) {
+        elements.statusText.textContent = hasSingleImageLoaded()
+            ? `${reason} Your current image is unchanged; you can keep editing it.`
+            : reason;
     }
 
     // Decodes a HEIC/HEIF blob to a PNG File so the rest of the import pipeline
@@ -462,7 +473,7 @@ async function initializeApplication() {
     // is never downloaded by visitors who only import PNG/JPG.
     async function convertHeicForImport(file, updateImportProgress, progress = 0.08) {
         updateImportProgress(progress, `Converting ${file.name || 'image'} from HEIC`);
-        const { decodeHeicToBlob } = await import('./modules/shared/heic.js?v=r-09bfffa74eadf02c');
+        const { decodeHeicToBlob } = await import('./modules/shared/heic.js?v=r-452a6e18432f1817');
         const pngBlob = await decodeHeicToBlob(file, 'image/png');
         const pngName = `${getFileStem(file.name || 'image')}.png`;
         return new File([pngBlob], pngName, { type: 'image/png' });
@@ -470,13 +481,9 @@ async function initializeApplication() {
 
     async function handleImportedFile(file) {
         if (!isImportableImageFile(file)) {
-            elements.statusText.textContent = `Unsupported file. Import supports ${IMPORTABLE_IMAGE_PROMPT}.`;
+            reportImageImportFailure(`Unsupported file. Import supports ${IMPORTABLE_IMAGE_PROMPT}.`);
             return;
         }
-
-        resetImageInfo();
-        state.originalImageFormat = getImageFormat(file.name, null);
-        state.originalImageSize = file.size;
 
         try {
             const updateImportProgress = (progress, subtitle) => {
@@ -504,18 +511,16 @@ async function initializeApplication() {
             updateImportProgress(0.82, `Validating ${file.name}`);
             await validateImageSource(dataUrl);
             updateImportProgress(0.96, `Rendering ${file.name}`);
-            loadImage(dataUrl, file.name);
+            loadImage(dataUrl, file.name, { format: getImageFormat(file.name, null), size: file.size });
             elements.statusText.textContent = `${file.name} loaded.`;
         } catch (error) {
             console.error('Local image load error:', error);
-            elements.statusText.textContent = error.message || `Failed to load image. Supported imports include ${IMPORTABLE_IMAGE_PROMPT}.`;
+            reportImageImportFailure(error.message || `Failed to load image. Supported imports include ${IMPORTABLE_IMAGE_PROMPT}.`);
             showLoader(false);
         }
     }
 
     async function loadImageFromUrl(url) {
-        resetImageInfo();
-
         const displayName = getImportDisplayName(url);
         const updateImportProgress = (progress, subtitle) => {
             showLoader(true, {
@@ -560,7 +565,7 @@ async function initializeApplication() {
             elements.statusText.textContent = `${displayName} loaded.`;
         } catch (error) {
             console.error('URL load error:', error);
-            elements.statusText.textContent = error.message || `Failed to load image from URL. Supported imports include ${IMPORTABLE_IMAGE_PROMPT}.`;
+            reportImageImportFailure(error.message || `Failed to load image from URL. Supported imports include ${IMPORTABLE_IMAGE_PROMPT}.`);
             showLoader(false);
         }
     }
@@ -568,18 +573,50 @@ async function initializeApplication() {
     function setupWorkspaceDragAndDrop() {
         if (!elements.workspace) return;
 
-        const clearDragState = () => elements.workspace.classList.remove('drag-over');
-
-        elements.workspace.addEventListener('dragover', (event) => {
-            event.preventDefault();
-            elements.workspace.classList.add('drag-over');
-        });
-
-        elements.workspace.addEventListener('dragleave', clearDragState);
-
+        const source = document.getElementById('workspace-source-controls');
+        const notice = document.getElementById('workspace-drop-notice');
+        const legacyTarget = document.getElementById('svg-preview-import-overlay');
+        const isTransfer = (event) => [...(event.dataTransfer?.types || [])].some(type => (
+            type === 'Files' || type === 'text/uri-list' || type === 'text/plain'
+        ));
+        const ownsImageDrop = (target) => {
+            if (state.activeTab === 'pdf' || state.activeTab === 'bulk') return false;
+            if (state.activeTab === 'logo' && state.logo?.htmlModeActive) return false;
+            return source?.contains(target) || (state.activeTab === 'svg' && legacyTarget?.contains(target));
+        };
+        const finishDrag = () => {
+            source?.classList.remove('drag-over');
+            legacyTarget?.classList.remove('drag-over');
+        };
+        window.addEventListener('dragend', finishDrag);
+        for (const dropzone of [source, legacyTarget].filter(Boolean)) {
+            dropzone.addEventListener('dragover', (event) => {
+                if (!isTransfer(event) || !ownsImageDrop(event.target)) return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = 'copy';
+                dropzone.classList.add('drag-over');
+            });
+            dropzone.addEventListener('dragleave', (event) => {
+                if (!dropzone.contains(event.relatedTarget)) dropzone.classList.remove('drag-over');
+            });
+        }
         elements.workspace.addEventListener('drop', (event) => {
+            if (!isTransfer(event) || event.defaultPrevented) return;
             event.preventDefault();
-            clearDragState();
+            finishDrag();
+            if (!ownsImageDrop(event.target)) {
+                if (notice) {
+                    notice.textContent = state.activeTab === 'pdf'
+                        ? 'Drop the file on the selected PDF tool’s file chooser.'
+                        : state.activeTab === 'bulk'
+                            ? 'Use Choose Folder to add a batch of images.'
+                            : state.activeTab === 'logo' && state.logo?.htmlModeActive
+                                ? 'Switch to Image to import a source logo.'
+                                : 'Drop images on the file chooser above the work area.';
+                }
+                return;
+            }
+            notice?.replaceChildren();
 
             const dt = event.dataTransfer;
             if (dt?.files?.length) {
@@ -598,9 +635,25 @@ async function initializeApplication() {
                 loadImageFromUrl(url.trim());
             }
         });
+        // Avoid browser navigation for files accidentally dropped in the work
+        // area, while only the advertised intake advertises a copy cursor.
+        elements.workspace.addEventListener('dragover', (event) => {
+            if (isTransfer(event) && !event.defaultPrevented) {
+                event.preventDefault();
+                event.dataTransfer.dropEffect = 'none';
+            }
+        });
     }
 
     function bindAppEvents() {
+        document.querySelector('.codex-settings-link')?.addEventListener('click', (event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            const toggle = document.getElementById('folio-print-settings-toggle');
+            if (toggle?.getAttribute('aria-expanded') === 'false') toggle.click();
+            toggle?.scrollIntoView({ block: 'start', behavior: 'instant' });
+            toggle?.focus({ preventScroll: true });
+        });
         if (elements.importBtn) {
             elements.importBtn.addEventListener('click', () => {
                 if (state.activeTab === 'bulk') {
@@ -618,6 +671,11 @@ async function initializeApplication() {
                     handleImportedFile(file);
                 }
                 event.target.value = '';
+            });
+            elements.fileInput.addEventListener('cancel', () => {
+                if (!['raster', 'annotate'].includes(state.activeTab) || !hasSingleImageLoaded()) return;
+                // Restore the native picker's trigger without moving the page.
+                elements.importBtn?.focus({ preventScroll: true });
             });
         }
 
@@ -645,14 +703,22 @@ async function initializeApplication() {
                 const url = elements.urlInput.value.trim();
                 if (url) loadImageFromUrl(url);
             });
+            elements.urlInput?.addEventListener('keydown', (event) => {
+                if (event.key !== 'Enter' || event.isComposing) return;
+                event.preventDefault();
+                elements.loadUrlBtn.click();
+            });
         }
 
-        elements.exportTabs.forEach((btn) => {
+        [...elements.exportTabs, nextChapterLink].filter(Boolean).forEach((btn) => {
             btn.addEventListener('click', (event) => {
                 // Real links still support open-in-new-tab and no-JS navigation.
                 if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                 event.preventDefault();
-                switchExportTab(btn.dataset.tab, { historyMode: 'push' });
+                const target = btn.dataset.nextChapter || btn.dataset.tab;
+                const isNewChapter = state.activeTab !== target;
+                switchExportTab(target, { historyMode: 'push' });
+                if (isNewChapter) document.querySelector('[data-case-title]')?.focus();
             });
         });
 
@@ -660,6 +726,8 @@ async function initializeApplication() {
             switchExportTab(getTabFromPathname());
         });
     }
+
+    let syncSourceDisclosure = () => {};
 
     function initialize() {
         bindAppEvents();
@@ -673,6 +741,7 @@ async function initializeApplication() {
         pdfTab.bindEvents();
         // Capture controller node lists and bind handlers before reparenting.
         mountStageLayout();
+        syncSourceDisclosure = createSourceDisclosure();
 
         // SVG and Logo own their active 3D pipelines. Other tabs still need one
         // source-load completion path so the import overlay cannot remain open.

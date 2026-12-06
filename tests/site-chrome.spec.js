@@ -49,13 +49,25 @@ test('real navigation links preserve in-app tool state and browser history', asy
     await expect(page.locator('[data-footer-year]')).toHaveText(String(new Date().getFullYear()));
 });
 
-test('shared header fits desktop and scrolls its navigation on mobile without page overflow', async ({ page }) => {
+test('shared header fits desktop and exposes every mobile navigation link without page overflow', async ({ page }) => {
     for (const width of [320, 390, 768, 1024, 1280, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         for (const route of ['/', '/pdf', '/guides/']) {
             await page.goto(route);
             await expect(page.locator('.stage-header')).toBeVisible();
             await expect(page.locator('.genesis-id-connect')).toBeVisible();
+            const compact = width <= 1023;
+            const toggle = page.locator('[data-stage-tools-toggle]');
+            if (compact) {
+                await expect(toggle).toBeVisible();
+                await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+                await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeHidden();
+                await toggle.click();
+                await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+                await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link')).toHaveCount(8);
+            } else {
+                await expect(toggle).toBeHidden();
+            }
             const layout = await page.locator('.stage-header').evaluate(header => ({
                 overflow: document.documentElement.scrollWidth > innerWidth,
                 headerWidth: header.getBoundingClientRect().width,
@@ -71,12 +83,66 @@ test('shared header fits desktop and scrolls its navigation on mobile without pa
             expect(layout.navWidth, `${route} at ${width}`).toBeGreaterThan(100);
             expect(layout.actionRight, `${route} at ${width}`).toBeLessThanOrEqual(width);
             for (const link of layout.links) {
-                expect(link.height, `${route} at ${width}`).toBeLessThanOrEqual(42);
-                expect(link.flexBasis).toBe('auto');
+                if (compact) expect(link.height, `${route} at ${width}`).toBeGreaterThanOrEqual(44);
+                else expect(link.height, `${route} at ${width}`).toBeLessThanOrEqual(42);
                 expect(link.radius).toBe('8px');
             }
         }
     }
+});
+
+test('compact Tools disclosure supports keyboard dismiss, in-place navigation and history', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/pdf');
+    const toggle = page.getByRole('button', { name: /Tools.*PDF/ });
+    await expect(toggle).toBeVisible();
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#stage-tools-navigation [data-nav-id="home"]')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await toggle.click();
+    await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Annotate' }).click();
+    await expect(page).toHaveURL(/\/annotate$/);
+    await expect(page.locator('[data-stage-tools-toggle]')).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('button', { name: /Tools.*Annotate/ })).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole('button', { name: /Tools.*PDF/ })).toBeVisible();
+});
+
+test('the compact touch menu does not give an inactive tool a selected surface', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    try {
+        const page = await context.newPage();
+        await page.goto('/annotate');
+        await page.locator('[data-stage-tools-toggle]').tap();
+        const nav = page.getByRole('navigation', { name: 'Main navigation' });
+        const bulk = nav.getByRole('link', { name: 'Bulk', exact: true });
+        // Touch browsers can retain :hover after a tap; force that state so
+        // it cannot be mistaken for aria-current in the mobile palette.
+        await bulk.hover();
+        await expect(bulk).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+        await expect(nav.locator('[aria-current="page"]')).toHaveText('Annotate');
+    } finally {
+        await context.close();
+    }
+});
+
+test('forced colors preserves independent current tool and keyboard focus cues', async ({ page }) => {
+    await page.emulateMedia({forcedColors:'active'});
+    await page.setViewportSize({width:390,height:844});
+    await page.goto('/pdf');
+    const toggle = page.locator('[data-stage-tools-toggle]');
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    const current = page.locator('#stage-tools-navigation [aria-current="page"]');
+    await expect(current).toHaveCSS('border-inline-start-width','4px');
+    await expect(page.locator(':focus-visible')).toHaveText('Home');
+    await expect(page.locator(':focus-visible')).toHaveCSS('outline-style','solid');
+    await expect(page.locator('.brand-footer-icon')).toHaveCSS('forced-color-adjust','none');
 });
 
 test('footer follows the company manual: 64px logo, 3 columns, mobile stacking', async ({ page }) => {

@@ -5,7 +5,7 @@ import {
     PDF_IMAGE_EXPORT_MAX_TOTAL_BYTES,
     sanitizePdfFilename,
     validatePdfImageExportPlan
-} from './pdf-utils.js?v=r-09bfffa74eadf02c';
+} from './pdf-utils.js?v=r-452a6e18432f1817';
 import {
     canvasToBlobAsync,
     estimateSizeBytes,
@@ -13,11 +13,11 @@ import {
     formatBytes,
     getRasterExtension,
     sanitizeFileComponent
-} from '../raster-utils.js?v=r-09bfffa74eadf02c';
-import { createZipFile } from '../export3d.js?v=r-09bfffa74eadf02c';
-import { createImageToPdfController } from './pdf-image-to-pdf.js?v=r-09bfffa74eadf02c';
-import { createPdfOcrController } from './pdf-ocr.js?v=r-09bfffa74eadf02c';
-import { createPdfCompressionController } from './pdf-compress-ui.js?v=r-09bfffa74eadf02c';
+} from '../raster-utils.js?v=r-452a6e18432f1817';
+import { createZipFile } from '../export3d.js?v=r-452a6e18432f1817';
+import { createImageToPdfController } from './pdf-image-to-pdf.js?v=r-452a6e18432f1817';
+import { createPdfOcrController } from './pdf-ocr.js?v=r-452a6e18432f1817';
+import { createPdfCompressionController } from './pdf-compress-ui.js?v=r-452a6e18432f1817';
 
 let pdfLibPromise = null;
 let pdfJsPromise = null;
@@ -60,16 +60,16 @@ async function exportCanvasToImageBlob(canvas, format) {
 
 async function getPdfLib() {
     if (!pdfLibPromise) {
-        pdfLibPromise = import('../../vendor/pdf-lib/pdf-lib.esm.min.js?v=r-09bfffa74eadf02c');
+        pdfLibPromise = import('../../vendor/pdf-lib/pdf-lib.esm.min.js?v=r-452a6e18432f1817');
     }
     return pdfLibPromise;
 }
 
 async function getPdfJs() {
     if (!pdfJsPromise) {
-        pdfJsPromise = import('../../vendor/pdfjs/pdf.min.mjs?v=r-09bfffa74eadf02c').then((pdfjs) => {
+        pdfJsPromise = import('../../vendor/pdfjs/pdf.min.mjs?v=r-452a6e18432f1817').then((pdfjs) => {
             pdfjs.GlobalWorkerOptions.workerSrc =
-                new URL('../../vendor/pdfjs/pdf.worker.min.mjs?v=r-09bfffa74eadf02c', import.meta.url).href;
+                new URL('../../vendor/pdfjs/pdf.worker.min.mjs?v=r-452a6e18432f1817', import.meta.url).href;
             return pdfjs;
         });
     }
@@ -122,12 +122,8 @@ export function createPdfTabController({
         }
     }
 
-    function revealCompressionOnMobile() {
-        // This is an explicit task-selection action only. Rendering or moving
-        // the shared navigation during a resize must not steal scroll/focus.
-        if (!window.matchMedia?.('(max-width: 1023px)').matches) return;
-        const panel = elements.pdf.compressPanel;
-        if (!panel || getActiveTask() !== 'compress') return;
+    function revealPdfTarget(panel, focusTarget = panel) {
+        if (!panel || !focusTarget) return;
         const topbar = document.querySelector('.stage-header')
             || panel.closest('.app-workspace')?.querySelector('.workspace-topbar');
         let headerOffset = 0;
@@ -137,9 +133,16 @@ export function createPdfTabController({
                 headerOffset = topbar.getBoundingClientRect().height + Math.max(0, parseFloat(style.top) || 0);
             }
         }
-        panel.style.scrollMarginTop = `${Math.ceil(headerOffset) + 12}px`;
-        panel.scrollIntoView({ block: 'start', behavior: 'auto' });
-        elements.pdf.compressDropzone?.focus({ preventScroll: true });
+        const margin = `${Math.ceil(headerOffset) + 12}px`;
+        panel.style.scrollMarginTop = margin;
+        panel.scrollIntoView({ block: 'start', behavior: 'instant' });
+        focusTarget.focus({ preventScroll: true });
+    }
+
+    function revealCompressionOnMobile() {
+        // Rendering or moving the shared navigation must not steal scroll/focus.
+        if (!window.matchMedia?.('(max-width: 1023px)').matches || getActiveTask() !== 'compress') return;
+        revealPdfTarget(elements.pdf.compressPanel, elements.pdf.compressDropzone);
     }
 
     function syncTaskUi() {
@@ -173,8 +176,7 @@ export function createPdfTabController({
         const sidebarMode = usesPdfDocuments ? 'documents' : task;
         [
             elements.pdf.documentSidebarMode,
-            elements.pdf.imageSidebarMode,
-            elements.pdf.ocrSidebarMode
+            elements.pdf.imageSidebarMode
         ].forEach((mode) => {
             if (!mode) return;
             const active = mode.dataset.pdfSidebarMode === sidebarMode;
@@ -278,11 +280,25 @@ export function createPdfTabController({
         if (elements.pdf.fileCount) elements.pdf.fileCount.textContent = String(totalFiles);
         if (elements.pdf.pageCount) elements.pdf.pageCount.textContent = String(totalPages);
         if (elements.pdf.errorCount) elements.pdf.errorCount.textContent = String(errorCount);
+        if (elements.pdf.documentImportLabel) elements.pdf.documentImportLabel.textContent = totalFiles ? 'Add more PDFs' : 'Choose PDF files';
+        elements.pdf.documentSidebarMode?.toggleAttribute('data-has-files', totalFiles > 0);
+        elements.pdf.documentSidebarMode?.toggleAttribute('data-has-errors', hasErrors);
         if (elements.pdf.mergeBtn) elements.pdf.mergeBtn.disabled = !canExport;
         if (elements.pdf.imageExportBtn) elements.pdf.imageExportBtn.disabled = !canExport;
         if (elements.pdf.nextBtn) elements.pdf.nextBtn.disabled = !canExport;
         if (elements.pdf.selectAllBtn) elements.pdf.selectAllBtn.disabled = readyFiles === 0 || isBusy;
         if (elements.pdf.clearBtn) elements.pdf.clearBtn.disabled = totalPages === 0 || isBusy;
+
+        if (elements.pdf.sourceStatus) {
+            const status = hasErrors
+                ? 'Fix or remove the highlighted PDF before exporting.'
+                : isReading
+                    ? `Reading ${readyFiles} of ${totalFiles} PDFs…`
+                    : totalFiles > 0 && !totalPages
+                        ? 'Select at least one page to export.'
+                        : '';
+            if (elements.pdf.sourceStatus.textContent !== status) elements.pdf.sourceStatus.textContent = status;
+        }
 
         elements.pdf.stepButtons?.forEach((button) => {
             const step = Number.parseInt(button.dataset.pdfStep, 10);
@@ -704,11 +720,11 @@ export function createPdfTabController({
             <div class="pdf-row-main">
                 <div class="pdf-row-title">
                     <span class="pdf-row-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</span>
-                    <span class="pdf-row-pill">${escapeHtml(pageLabel)}</span>
                 </div>
                 <div class="pdf-row-meta">
                     <span>${escapeHtml(formatPdfBytes(item.size))}</span>
                     <span>${escapeHtml(selectedLabel)}</span>
+                    <span class="pdf-row-pill">${escapeHtml(pageLabel)}</span>
                 </div>
                 <label class="pdf-range-field">
                     <span>Output pages</span>
@@ -838,11 +854,8 @@ export function createPdfTabController({
             setStatus('Review complete. Download when the output looks right.', 'ready');
         }
 
-        document.activeElement?.blur?.();
-        globalThis.requestAnimationFrame(() => {
-            document.documentElement.scrollTop = 0;
-            document.body.scrollTop = 0;
-        });
+        const targets = [elements.pdf.documentSidebarMode, elements.pdf.finishingHeading, elements.pdf.reviewHeading];
+        revealPdfTarget(targets[state.pdf.activeStep - 1]);
     }
 
     function syncStepUi() {
@@ -874,7 +887,7 @@ export function createPdfTabController({
         if (elements.pdf.nextBtn) {
             elements.pdf.nextBtn.classList.toggle('hidden', !isCombineTask || activeStep === STEP_COUNT);
             elements.pdf.nextBtn.textContent = activeStep === 1
-                ? 'Optional: add signature or page numbers'
+                ? 'Add finishing (optional)'
                 : 'Review combined PDF';
         }
         if (elements.pdf.mergeBtn) {
@@ -882,6 +895,10 @@ export function createPdfTabController({
             const label = elements.pdf.mergeBtn.querySelector('span');
             if (label) label.textContent = 'Save combined PDF';
         }
+        const showExportJump = isCombineTask && activeStep === 1 && elements.pdf.mergeBtn?.disabled === false;
+        elements.pdf.goToExport?.classList.toggle('hidden', !showExportJump);
+        elements.pdf.returnToSelection?.classList.toggle('hidden', !showExportJump);
+        elements.pdf.outputHeading?.classList.toggle('hidden', !isCombineTask);
 
         elements.pdf.stepButtons?.forEach((button) => {
             button.classList.toggle('pdf-step-button--optional', !isCombineTask);
@@ -1558,7 +1575,6 @@ export function createPdfTabController({
         });
 
         elements.pdf.dropzone?.addEventListener('click', () => elements.pdf.fileInput?.click());
-        elements.pdf.previewAddBtn?.addEventListener('click', () => elements.pdf.fileInput?.click());
         elements.pdf.dropzone?.addEventListener('keydown', (event) => {
             if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault();
@@ -1573,6 +1589,7 @@ export function createPdfTabController({
 
         elements.pdf.dropzone?.addEventListener('dragover', (event) => {
             event.preventDefault();
+            event.stopPropagation();
             elements.pdf.dropzone.classList.add('drag-over');
         });
         elements.pdf.dropzone?.addEventListener('dragleave', () => {
@@ -1580,6 +1597,7 @@ export function createPdfTabController({
         });
         elements.pdf.dropzone?.addEventListener('drop', async (event) => {
             event.preventDefault();
+            event.stopPropagation();
             elements.pdf.dropzone.classList.remove('drag-over');
             await addPdfFiles(event.dataTransfer?.files);
         });
@@ -1603,6 +1621,8 @@ export function createPdfTabController({
             if (!button || index < 0) return;
 
             const action = button.dataset.action;
+            const restoreFocus = document.activeElement === button;
+            const movedId = state.pdf.files[index].id;
             if (action === 'remove') {
                 state.pdf.files.splice(index, 1);
             } else if (action === 'move-up' && index > 0) {
@@ -1614,6 +1634,16 @@ export function createPdfTabController({
             }
             ensureFocusedPage();
             renderFileList();
+            if (restoreFocus) {
+                const fileToFocus = action === 'remove'
+                    ? state.pdf.files[Math.min(index, state.pdf.files.length - 1)]?.id
+                    : movedId;
+                const nextRow = [...elements.pdf.fileList.children].find(node => node.dataset.id === fileToFocus);
+                const nextFocus = nextRow?.querySelector(`[data-action="${action}"]:not(:disabled)`)
+                    || nextRow?.querySelector('.pdf-range-input:not(:disabled), [data-action="remove"]')
+                    || elements.pdf.dropzone;
+                nextFocus?.focus();
+            }
         });
 
         elements.pdf.previewList?.addEventListener('click', (event) => {
@@ -1673,6 +1703,14 @@ export function createPdfTabController({
 
         elements.pdf.outputName?.addEventListener('input', () => {
             state.pdf.outputName = elements.pdf.outputName.value;
+        });
+        elements.pdf.goToExport?.addEventListener('click', (event) => {
+            event.preventDefault();
+            if (elements.pdf.mergeBtn?.disabled === false) revealPdfTarget(elements.pdf.mergeFooter, elements.pdf.outputHeading);
+        });
+        elements.pdf.returnToSelection?.addEventListener('click', (event) => {
+            event.preventDefault();
+            if (!elements.pdf.goToExport?.classList.contains('hidden')) revealPdfTarget(elements.pdf.goToExport);
         });
         elements.pdf.mergeBtn?.addEventListener('click', exportFinishedPdf);
 

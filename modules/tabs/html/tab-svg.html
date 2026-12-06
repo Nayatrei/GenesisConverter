@@ -25,14 +25,14 @@
                             </ol>
                         </nav>
 
-                        <!-- Slicer workspace: actual model tools in the center, color and filament controls at right. -->
+                        <!-- One full-width preview; actions and filament controls follow in reading order. -->
                         <div class="slicer-workbench">
                             <section class="slicer-canvas-pane" aria-label="3D model workspace">
                             <div class="output-card model-preview-card">
                                 <div class="output-card-header">
                                     <h3 class="output-card-title">
                                         3D Model Preview
-                                        <span id="obj-print-orientation-note" class="text-xs text-gray-400 font-normal" role="status" aria-live="polite">Raised face · Drag to rotate</span>
+                                        <span id="obj-print-orientation-note" class="text-xs text-gray-400 font-normal" role="status" aria-live="polite">Choose an AMS print style</span>
                                     </h3>
                                     <div class="preview-card-actions flex items-center gap-2">
                                         <button id="obj-face-down-toggle" class="btn-secondary obj-face-down-toggle text-xs px-2 py-1 rounded-md" type="button" aria-pressed="false" aria-label="Place the colored face flat on the build plate" title="Build the colored face as a flat first layer against the plate">
@@ -57,33 +57,58 @@
                                                 <option value="a1mini">A1 mini · 180×180</option>
                                             </select>
                                         </label>
-                                        <button id="obj-fit-view" class="btn-secondary text-xs px-2 py-1 rounded-md" title="Reset framing">Fit</button>
+                                        <button id="obj-fit-model-view" class="btn-secondary text-xs px-2 py-1 rounded-md" type="button" title="Frame the model">Fit model</button>
+                                        <button id="obj-fit-view" class="btn-secondary text-xs px-2 py-1 rounded-md" type="button" title="Frame the entire print bed">Fit bed</button>
                                         <button id="obj-recenter" class="btn-secondary text-xs px-2 py-1 rounded-md" title="Recenter model without changing zoom">Recenter</button>
                                         <button id="obj-target-lock" class="btn-secondary text-xs px-2 py-1 rounded-md" title="Toggle target lock (pan when unlocked)">Lock</button>
                                     </div>
                                 </div>
                                 <div class="preview-container preview-container-flexible bg-grid rounded-md overflow-hidden relative obj-preview-stage">
-                                    <canvas id="obj-preview-canvas" class="obj-preview-canvas"></canvas>
+                                    <canvas id="obj-preview-canvas" class="obj-preview-canvas" tabindex="-1" aria-label="Bambu 3D model preview"></canvas>
                                     <div id="obj-preview-placeholder" class="preview-placeholder">Import an image to build the 3D model.</div>
                                 </div>
-                                <div class="model-preflight" aria-live="polite">
-                                    <div class="model-preflight-head">
-                                        <span class="model-preflight-label">AMS print check</span>
-                                        <span id="svg-preflight-status" class="model-preflight-status is-waiting">Waiting for source</span>
+                                <div class="folio-3d-navigation" data-obj-navigation role="group" aria-label="3D camera controls" hidden>
+                                    <div class="folio-3d-buttons folio-3d-zoom" role="group" aria-label="Zoom">
+                                        <button type="button" class="btn-secondary" data-obj-camera="zoom-out" aria-label="Zoom out" title="Zoom out">−</button>
+                                        <button type="button" class="btn-secondary" data-obj-camera="zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
                                     </div>
-                                    <div class="model-preflight-grid">
-                                        <div class="model-preflight-metric">
-                                            <span>Model size</span>
-                                            <strong id="svg-model-size-readout">—</strong>
-                                        </div>
-                                        <div class="model-preflight-metric">
-                                            <span>Geometry</span>
-                                            <strong id="svg-triangle-estimate">—</strong>
-                                        </div>
-                                        <div class="model-preflight-metric">
-                                            <span>Filaments</span>
-                                            <strong id="svg-preflight-layers">—</strong>
-                                        </div>
+                                    <button type="button" class="btn-secondary folio-3d-gestures" data-obj-gestures aria-pressed="false">3D gestures</button>
+                                    <div class="folio-3d-buttons folio-3d-rotate" role="group" aria-label="Rotate">
+                                        <button type="button" class="btn-secondary" data-obj-camera="left" aria-label="Rotate left" title="Rotate left">←</button>
+                                        <button type="button" class="btn-secondary" data-obj-camera="right" aria-label="Rotate right" title="Rotate right">→</button>
+                                        <button type="button" class="btn-secondary" data-obj-camera="up" aria-label="Rotate up" title="Rotate up">↑</button>
+                                        <button type="button" class="btn-secondary" data-obj-camera="down" aria-label="Rotate down" title="Rotate down">↓</button>
+                                    </div>
+                                    <p class="folio-3d-hint" data-obj-gesture-hint hidden>Drag to move the view. Tap 3D gestures again or press Esc to exit.</p>
+                                </div>
+                            </div>
+                            <div class="model-preflight-head folio-print-check" role="status" aria-atomic="true">
+                                <span class="model-preflight-label">AMS print check</span>
+                                <span id="svg-preflight-status" class="model-preflight-status is-waiting">Waiting for source</span>
+                            </div>
+                            <div class="codex-foundry-actions" aria-label="Model and export actions" role="group">
+                                <a class="codex-settings-link" href="#folio-print-settings-toggle">Print settings <span aria-hidden="true">↓</span></a>
+                                <button id="generate-preview-btn" class="btn-secondary" type="button" disabled>Update 3D Model</button>
+                                <button id="export-3mf-btn" class="export-icon-btn btn-primary" type="button" disabled>
+                                    <svg class="export-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/>
+                                    </svg>
+                                    <span>Download AMS-ready 3MF</span>
+                                </button>
+                            </div>
+                            <div class="model-preflight folio-print-metrics">
+                                <div class="model-preflight-grid">
+                                    <div class="model-preflight-metric">
+                                        <span>Model size</span>
+                                        <strong id="svg-model-size-readout">—</strong>
+                                    </div>
+                                    <div class="model-preflight-metric">
+                                        <span>Geometry</span>
+                                        <strong id="svg-triangle-estimate">—</strong>
+                                    </div>
+                                    <div class="model-preflight-metric">
+                                        <span>Filaments</span>
+                                        <strong id="svg-preflight-layers">—</strong>
                                     </div>
                                     <p id="svg-preflight-note" class="model-preflight-note">Load a source image, then update the 3D model.</p>
                                 </div>
@@ -206,20 +231,9 @@
         <div class="export-recommended-group">
             <div class="export-group-heading">
                 <span>Bambu AMS</span>
-                <small>Colors are packaged as separate filament assignments</small>
+                <small>Send the project to Bambu Studio</small>
             </div>
             <div class="footer-action-group">
-                <div class="footer-action-card is-recommended">
-                    <button id="export-3mf-btn" class="export-icon-btn btn-primary font-semibold py-3 px-4 rounded-md text-sm disabled:bg-gray-600 disabled:cursor-not-allowed" disabled>
-                        <svg class="export-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                            <rect x="3" y="3" width="18" height="18" rx="2"/>
-                            <path d="M3 9h18M9 21V9"/>
-                            <path d="M15 14l-3 3-3-3"/>
-                        </svg>
-                        <span>Download AMS-ready 3MF</span>
-                    </button>
-                    <div class="footer-action-meta">Colors and Bambu printer profile included</div>
-                </div>
                 <div class="footer-action-card">
                     <button id="svg-bambu-open-btn" class="export-icon-btn btn-secondary font-semibold py-3 px-4 rounded-md text-sm disabled:bg-gray-600 disabled:cursor-not-allowed" disabled>
                         <svg class="export-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">

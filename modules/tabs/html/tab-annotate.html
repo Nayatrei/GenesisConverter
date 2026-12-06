@@ -1,29 +1,17 @@
                     <!-- Annotate Tab Content -->
                     <div id="tab-annotate" class="export-panel hidden annotate-v2">
 
-                        <!-- Empty state shown when no image is loaded -->
-                        <div id="annotate-empty-state" class="annotate-dropzone" onclick="document.getElementById('file-input').click()">
-                            <div class="annotate-dropzone-inner">
-                                <svg class="annotate-dropzone-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
-                                </svg>
-                                <p class="annotate-dropzone-title">Drop image here</p>
-                                <p class="annotate-dropzone-sub">PNG, JPG, SVG, WEBP, GIF, BMP, AVIF &amp; more</p>
-                                <div class="annotate-dropzone-divider"><span>or</span></div>
-                                <button class="annotate-dropzone-btn btn-primary" onclick="event.stopPropagation(); document.getElementById('file-input').click()">
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
-                                    </svg>
-                                    Import from Device
-                                </button>
-                            </div>
-                        </div>
-
                         <!-- Editor shown when an image is loaded -->
                         <div id="annotate-content" class="hidden annotate-layout">
 
                             <!-- ① Tool strip -->
                             <div class="annotate-toolbar">
+                                <button type="button" class="annotate-tool annotate-scroll-tool" data-annotate-tool="scroll" title="Scroll without drawing" aria-pressed="false">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M12 3v18m-4-14 4-4 4 4m-8 10 4 4 4-4"/>
+                                    </svg>
+                                    <span>Scroll page</span>
+                                </button>
                                 <div class="annotate-tool-group" role="group" aria-label="Markup tools">
                                     <button type="button" class="annotate-tool active" data-annotate-tool="pen" title="Pen — freehand">
                                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -149,7 +137,7 @@
                             <!-- ③ Canvas stage -->
                             <div class="annotate-stage">
                                 <div class="annotate-canvas-frame" id="annotate-canvas-frame">
-                                    <canvas id="annotate-canvas" class="annotate-canvas"></canvas>
+                                    <canvas id="annotate-canvas" class="annotate-canvas" aria-label="Image annotation canvas" aria-describedby="annotate-hint"></canvas>
                                     <input type="text" id="annotate-text-input" class="annotate-text-input hidden" placeholder="Type, then press Enter" autocomplete="off" spellcheck="false">
                                 </div>
                                 <div class="annotate-status-row">

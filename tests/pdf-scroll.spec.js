@@ -42,13 +42,10 @@ for (const viewport of [{ width: 1280, height: 640 }, { width: 1440, height: 900
         // All scrolling proof below uses wheel input, not locator auto-scroll
         // or programmatic scrollTo/scrollIntoView on any document ancestor.
         const panel = page.locator('#pdf-compress-panel');
-        await pointerInside(page, panel);
-        await page.mouse.wheel(0, -10000);
-        await flushWheelFrames(page);
-        await expect.poll(() => page.evaluate(() => document.scrollingElement.scrollTop)).toBeLessThan(1);
+        const initialPosition = await page.evaluate(() => document.scrollingElement.scrollTop);
         await pointerInside(page, panel);
         await page.mouse.wheel(0, 500);
-        await expect.poll(() => page.evaluate(() => document.scrollingElement.scrollTop)).toBeGreaterThan(80);
+        await expect.poll(() => page.evaluate(() => document.scrollingElement.scrollTop)).toBeGreaterThan(initialPosition + 80);
         expect(await panel.evaluate((element) => element.scrollTop)).toBeLessThan(1);
 
         // The header is outside the form; scrolling there must also reach the

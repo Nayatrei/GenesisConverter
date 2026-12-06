@@ -16,3 +16,30 @@ export function mountStageLayout() {
     }
     document.getElementById('stage-control-source')?.remove();
 }
+
+const imageEntryCases = new Set(['raster', 'annotate']);
+
+/** A shared input can be collapsible for one tool and always open for another.
+ * Preserve the collapsible cases' choice by tool, never on the input itself. */
+export function createSourceDisclosure() {
+    const button = document.querySelector('#sidebar-import-section > button[aria-controls="sidebar-import-content"]');
+    const body = document.getElementById('sidebar-import-content');
+    const openByCase = new Map();
+    let activeCase = null;
+
+    button?.addEventListener('click', () => {
+        if (activeCase && !imageEntryCases.has(activeCase)) {
+            openByCase.set(activeCase, button.getAttribute('aria-expanded') === 'true');
+        }
+    });
+
+    return (tool) => {
+        activeCase = tool;
+        if (!button || !body) return;
+        const open = imageEntryCases.has(tool) || (openByCase.get(tool) ?? true);
+        button.classList.toggle('expanded', open);
+        button.setAttribute('aria-expanded', String(open));
+        body.inert = !open;
+        body.style.maxHeight = open ? 'none' : '0';
+    };
+}

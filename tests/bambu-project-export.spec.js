@@ -319,6 +319,8 @@ test('Bambu project export includes native package metadata and preserves handed
     await page.goto('/3d-obj');
 
     await expect(page.locator('#svg-bambu-open-btn')).toBeDisabled();
+    await expect(page.locator('.codex-foundry-plate')).toBeVisible();
+    await expect(page.locator('.codex-foundry-actions #export-3mf-btn')).toBeDisabled();
 
     await page.locator('#file-input').setInputFiles({
         name: 'asymmetric-bubble.svg',
@@ -328,6 +330,9 @@ test('Bambu project export includes native package metadata and preserves handed
 
     await expect(page.locator('#status-text')).toHaveText('Preview generated!', { timeout: 60_000 });
     await expect(page.locator('#obj-preview-placeholder')).toBeHidden({ timeout: 30_000 });
+    await expect(page.locator('.codex-foundry-plate')).toBeHidden();
+    await expect(page.locator('#original-image-panel')).toBeVisible();
+    await expect(page.locator('#obj-preview-canvas')).toBeVisible();
 
     const rotationY = await page.evaluate(async () => (await import('/modules/config.js')).OBJ_DEFAULT_ROTATION.y);
     expect(rotationY).toBeLessThan(0);

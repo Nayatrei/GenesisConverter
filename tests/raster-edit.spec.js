@@ -1,7 +1,4 @@
-const path = require('node:path');
 const { test, expect } = require('@playwright/test');
-
-const IMAGE = path.resolve(__dirname, '..', 'genesis-logo.png');
 
 async function loadRaster(page) {
     const errors = [];
@@ -11,7 +8,10 @@ async function loadRaster(page) {
     });
     await page.goto('/raster');
     await expect(page.locator('#main-content')).toBeVisible();
-    await page.setInputFiles('#file-input', IMAGE);
+    await expect(page.getByRole('button', { name: 'Choose image', exact: true })).toHaveCount(1);
+    await expect(page.locator('#download-footer')).toBeHidden();
+    await page.getByRole('textbox', { name: 'Image URL' }).fill(new URL('/genesis-logo.png', page.url()).href);
+    await page.getByRole('textbox', { name: 'Image URL' }).press('Enter');
     await expect(page.locator('#raster-content')).toBeVisible();
     return errors;
 }
@@ -89,4 +89,44 @@ test('raster edit hub: transforms, crop, adjustments, webp export', async ({ pag
     await expect(dims).toHaveText(before);
 
     expect(errors, errors.join('\n')).toEqual([]);
+});
+
+test('mobile Raster keeps replacement local and exposes a keyboard path from edit to export', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 720 });
+    await loadRaster(page);
+    const replace = page.getByRole('button', { name: 'Replace image', exact: true });
+    await replace.focus();
+    const initialScroll = await page.evaluate(() => scrollY);
+    await page.locator('#file-input').dispatchEvent('cancel', { bubbles: true });
+    await expect(replace).toBeFocused();
+    expect(await page.evaluate(() => scrollY)).toBe(initialScroll);
+    const jump = page.getByRole('link', { name: 'Go to export' });
+    await jump.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#download-footer')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#save-resized-jpg-btn')).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('a failed Raster replacement leaves the original pixels and file details intact', async ({ page }) => {
+    await loadRaster(page);
+    const source = page.locator('#source-image');
+    const originalSrc = await source.getAttribute('src');
+    const originalSize = await page.locator('#original-file-size').textContent();
+    await page.locator('#file-input').setInputFiles({
+        name: 'damaged.png', mimeType: 'image/png', buffer: Buffer.from('not-image'),
+    });
+    await expect(page.locator('#status-text')).toContainText('Your current image is unchanged');
+    await expect(source).toHaveAttribute('src', originalSrc);
+    await page.locator('#raster-rotate-cw').click();
+    await expect(page.locator('#original-file-size')).toHaveText(originalSize);
+    await expect(page.locator('#original-format')).toHaveText('PNG');
+    const url = page.getByRole('textbox',{name:'Image URL'});
+    await url.fill('data:image/png;base64,bm90LWltYWdl');
+    await url.press('Enter');
+    await expect(page.locator('#status-text')).toContainText('Your current image is unchanged');
+    await expect(source).toHaveAttribute('src', originalSrc);
+    await page.locator('#raster-rotate-ccw').click();
+    await expect(page.locator('#original-file-size')).toHaveText(originalSize);
 });

@@ -19,7 +19,6 @@
  *     - adjust-logo       Logo color + path/curve controls
  *     - adjust-3d         Shared 3D export settings
  *     - footer            The bottom action shelf
- *     - footer-svg        SVG generate-preview button
  *     - footer-logo       Logo generate-preview button
  *
  *   Workspace sections:
@@ -30,15 +29,15 @@
 export const TAB_CASES = {
     svg: {
         label: 'Bambu 3D',
-        eyebrow: 'Image to Bambu 3MF',
-        title: 'Make an AMS color print',
-        description: 'Separate image colors, reduce filament swaps, and export an AMS-ready Bambu project.',
-        accent: '#38bdf8',
-        accentSoft: 'rgba(56, 189, 248, 0.16)',
-        accentRgb: '56, 189, 248',
-        importTitle: '1. Load Image',
-        importButton: 'Import From Device',
-        importCopy: 'Open an image from your device or paste a direct image URL.',
+        chapter: '01',
+        title: 'Bambu 3D',
+        description: 'Turn an image into printable color layers for Bambu Studio.',
+        accent: '#e6bd7c',
+        accentSoft: 'rgba(230, 189, 124, 0.16)',
+        accentRgb: '230, 189, 124',
+        importTitle: 'Source image',
+        importButton: 'Choose image',
+        importCopy: 'Drop an image here or choose one from your device.',
         importAria: 'Import an image from your device',
         sections: new Set([
             'import-image',
@@ -46,15 +45,14 @@ export const TAB_CASES = {
             'adjust',
             'adjust-svg',
             'adjust-3d',
-            'footer',
-            'footer-svg'
+            'original-image'
         ])
     },
 
     logo: {
         label: 'Logo',
-        eyebrow: 'Logo to 3D',
-        title: 'Build a 3D logo',
+        chapter: '02',
+        title: 'Logo to 3D',
         description: 'Create a text or HTML mark—or import an image—then turn it into printable layers.',
         accent: '#a78bfa',
         accentSoft: 'rgba(167, 139, 250, 0.16)',
@@ -76,16 +74,15 @@ export const TAB_CASES = {
 
     raster: {
         label: 'Raster',
-        eyebrow: 'Pixel Resize',
-        title: 'Raster Export',
-        description: 'Resize and export bitmap images as JPG, PNG, or TGA.',
+        chapter: '03',
+        title: 'Raster',
+        description: 'Crop, resize, and export images as JPG, PNG, WebP, or TGA.',
         accent: '#fbbf24',
         accentSoft: 'rgba(251, 191, 36, 0.16)',
         accentRgb: '251, 191, 36',
-        importTitle: '1. Load Image',
-        importButton: 'Import From Device',
+        importTitle: 'Source image',
+        importButton: 'Choose image',
         importCopy: 'Open an image from your device or paste a direct image URL.',
-        importAria: 'Import an image from your device',
         sections: new Set([
             'import-image',
             'import-url'
@@ -96,16 +93,15 @@ export const TAB_CASES = {
     // the import block — the original-image panel would duplicate the canvas.
     annotate: {
         label: 'Annotate',
-        eyebrow: 'Image Markup',
-        title: 'Mark up an image',
+        chapter: '06',
+        title: 'Annotate',
         description: 'Draw, add text, hide details with blur, and frame the image before exporting.',
         accent: '#f472b6',
         accentSoft: 'rgba(244, 114, 182, 0.16)',
         accentRgb: '244, 114, 182',
-        importTitle: '1. Load Image',
-        importButton: 'Import From Device',
+        importTitle: 'Source image',
+        importButton: 'Choose image',
         importCopy: 'Open an image from your device or paste a direct image URL.',
-        importAria: 'Import an image from your device',
         sections: new Set([
             'import-image',
             'import-url'
@@ -114,7 +110,7 @@ export const TAB_CASES = {
 
     bulk: {
         label: 'Bulk',
-        eyebrow: 'Batch Folder',
+        chapter: '04',
         title: 'Bulk Resize',
         description: 'Resize an entire folder of images and download as a ZIP.',
         accent: '#34d399',
@@ -134,9 +130,9 @@ export const TAB_CASES = {
     // PDF owns its task chooser and file queue inside its main workspace.
     pdf: {
         label: 'PDF',
-        eyebrow: 'Private PDF tools',
-        title: 'PDF Converter',
-        description: 'Combine PDFs, export pages as images, turn images into a PDF, or read scanned text.',
+        chapter: '05',
+        title: 'PDF',
+        description: 'Reduce, combine, convert or read documents on this device.',
         accent: '#e36e62',
         accentSoft: 'rgba(227, 110, 98, 0.14)',
         accentRgb: '227, 110, 98',
@@ -157,7 +153,6 @@ const SIDEBAR_SECTION_NODES = [
     'adjust-logo',
     'adjust-3d',
     'footer',
-    'footer-svg',
     'footer-logo'
 ];
 
@@ -194,9 +189,6 @@ export function applyTabCase(name, ctx = {}) {
         if (btn.dataset.tab === name) btn.setAttribute('aria-current', 'page');
         else btn.removeAttribute('aria-current');
     });
-    if (window.innerWidth < 1024) {
-        document.querySelector('.stage-header [aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    }
     document.querySelectorAll('.export-panel').forEach((panel) => {
         panel.classList.toggle('hidden', panel.id !== `tab-${name}`);
     });
@@ -214,7 +206,7 @@ export function applyTabCase(name, ctx = {}) {
 
     // --- 2. Workspace original-image panel ---------------------------------
     // Single panel that flips between an image preview and a folder list,
-    // or is hidden entirely (SVG/Logo/Raster/PDF).
+    // or is hidden entirely on tabs that show the source in their own canvas.
     const showImagePreview = sections.has('original-image');
     const showFolderList = sections.has('original-folder');
     const showOriginalPanel = showImagePreview || showFolderList;
@@ -245,8 +237,9 @@ export function applyTabCase(name, ctx = {}) {
         importCopyEl.textContent = caseConfig.importCopy.replace('{{formats}}', importablePrompt);
         importCopyEl.title = 'Supported imports: ' + importablePrompt + '.';
     }
-    if (importBtnEl && caseConfig.importAria) {
-        importBtnEl.setAttribute('aria-label', caseConfig.importAria);
+    if (importBtnEl) {
+        if (caseConfig.importAria) importBtnEl.setAttribute('aria-label', caseConfig.importAria);
+        else importBtnEl.removeAttribute('aria-label');
     }
 
     // Resolution notice is only meaningful for single-image conversion tabs.
@@ -271,11 +264,11 @@ export function applyTabCase(name, ctx = {}) {
     const strip = document.getElementById('tab-case-strip');
     if (strip) {
         strip.dataset.case = name;
-        const eyebrowEl = strip.querySelector('[data-case-eyebrow]');
+        const chapterEl = strip.querySelector('[data-case-chapter]');
         const titleEl = strip.querySelector('[data-case-title]');
         const descEl = strip.querySelector('[data-case-desc]');
         const badgeEl = strip.querySelector('[data-case-badge]');
-        if (eyebrowEl) eyebrowEl.textContent = caseConfig.eyebrow;
+        if (chapterEl) chapterEl.textContent = `Chapter ${caseConfig.chapter}`;
         if (titleEl) titleEl.textContent = caseConfig.title;
         if (descEl) descEl.textContent = caseConfig.description;
         if (badgeEl) badgeEl.textContent = caseConfig.label;

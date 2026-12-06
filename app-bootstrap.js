@@ -83,6 +83,8 @@ async function boot() {
     if (style) style.href = `style.css?v=${encodeURIComponent(version)}`;
     const stageStyle = document.getElementById('stage-stylesheet');
     if (stageStyle) stageStyle.href = `stage-theme.css?v=${encodeURIComponent(version)}`;
+    const folioStyle = document.getElementById('folio-stylesheet');
+    if (folioStyle) folioStyle.href = `folio.css?v=${encodeURIComponent(version)}`;
 
     const currentTracerScript = [...document.scripts].some((script) => {
         if (!script.src) return false;

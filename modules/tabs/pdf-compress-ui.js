@@ -1,9 +1,11 @@
-import { compressPdf } from './pdf-compression.js?v=r-09bfffa74eadf02c';
-import { sanitizePdfFilename } from './pdf-utils.js?v=r-09bfffa74eadf02c';
+import { compressPdf } from './pdf-compression.js?v=r-452a6e18432f1817';
+import { sanitizePdfFilename } from './pdf-utils.js?v=r-452a6e18432f1817';
 
 const MODES = new Set(['optimize', 'simplify', 'rasterize']);
 const PRESETS = new Set(['high', 'balanced', 'small']);
 const MAX_INPUT_BYTES = 100_000_000;
+const MODE_LABELS = { optimize: 'Standard', simplify: 'Flattened', rasterize: 'Image-only' };
+const PRESET_LABELS = { high: 'High quality', balanced: 'Balanced', small: 'Smaller file' };
 
 function formatCompressionBytes(bytes) {
     if (!Number.isFinite(bytes) || bytes < 0) return '—';
@@ -29,7 +31,6 @@ export function createPdfCompressionController({ state, elements, downloadBlob, 
     let activeJob = null;
     let queuedGeneration = null;
     let resultBlob = null;
-    let resultLayoutObserver = null;
 
     state.pdf ||= {};
     state.pdf.compression ||= {
@@ -44,22 +45,6 @@ export function createPdfCompressionController({ state, elements, downloadBlob, 
         if (!target?.addEventListener) return;
         target.addEventListener(event, callback);
         listeners.push([target, event, callback]);
-    }
-
-    function syncResultPosition() {
-        if (disposed || !ui.compressPanel) return;
-        const output = ui.compressPanel.querySelector('.pdf-compress-output');
-        if (!output) return;
-        // Read the existing navigation; never resize or restyle it. A tall
-        // result must rejoin normal document flow rather than trap controls.
-        const topbar = ui.compressPanel.closest('.app-workspace')?.querySelector('.workspace-topbar');
-        const headerStyle = topbar && getComputedStyle(topbar);
-        const offset = headerStyle && ['sticky', 'fixed'].includes(headerStyle.position)
-            ? topbar.getBoundingClientRect().height + Math.max(0, parseFloat(headerStyle.top) || 0) : 0;
-        const top = Math.ceil(offset) + 16;
-        ui.compressPanel.style.setProperty('--pdf-compress-sticky-top', `${top}px`);
-        const height = output.getBoundingClientRect().height;
-        ui.compressPanel.dataset.resultSticky = String(window.innerWidth > 1100 && height > 0 && height <= window.innerHeight - top - 16);
     }
 
     function invalidate() {
@@ -86,7 +71,6 @@ export function createPdfCompressionController({ state, elements, downloadBlob, 
         } else {
             model.file = file;
             model.status = 'ready';
-            model.message = 'The original is unchanged. Calculating a separate copy on this device…';
         }
         render();
         queueCalculation();
@@ -112,8 +96,8 @@ export function createPdfCompressionController({ state, elements, downloadBlob, 
         queuedGeneration = generation;
         model.status = activeJob ? 'queued' : 'working';
         model.message = activeJob
-            ? 'Stopping the previous calculation. The latest file and settings will be measured next…'
-            : 'Calculating the separate copy on this device…';
+            ? 'Finishing the previous calculation. Your new settings are queued.'
+            : 'Reading PDF…';
         render();
         if (!activeJob) {
             const owner = queuedGeneration;
@@ -125,24 +109,27 @@ export function createPdfCompressionController({ state, elements, downloadBlob, 
     function render() {
         const working = Boolean(activeJob);
         const ready = canCalculate();
-        if (ui.compressPanel) ui.compressPanel.setAttribute('aria-busy', String(working));
+        const hasResult = Boolean(model.result && resultBlob);
+        if (ui.compressPanel) {
+            ui.compressPanel.dataset.hasFile = String(ready);
+        }
         if (ui.compressFileInput) ui.compressFileInput.multiple = false;
-        if (ui.compressFilename) ui.compressFilename.textContent = model.file?.name || 'No PDF selected';
-        if (model.file) setMeasuredBytes(ui.compressSourceSize, model.file.size);
-        else if (ui.compressSourceSize) { ui.compressSourceSize.textContent = '—'; ui.compressSourceSize.removeAttribute('title'); }
+        if (ui.compressFilename) {
+            const name = model.file?.name || 'No PDF selected';
+            if (ui.compressFilename.textContent !== name) ui.compressFilename.textContent = name;
+        }
         if (ui.compressMode) ui.compressMode.value = model.mode;
         if (ui.compressPreset) ui.compressPreset.value = model.preset;
-        if (ui.compressOptionsSummary) {
-            const modes = { optimize: 'Standard', simplify: 'Flattened', rasterize: 'Image-only' };
-            const presets = { high: 'High quality', balanced: 'Balanced', small: 'Smaller file' };
-            ui.compressOptionsSummary.textContent = `Optional settings · ${modes[model.mode]} · ${presets[model.preset]}`;
+        if (ui.compressOptionsCurrent) {
+            ui.compressOptionsCurrent.textContent = `${MODE_LABELS[model.mode]} · ${PRESET_LABELS[model.preset]}`;
         }
+        if (ui.compressResultLabel) ui.compressResultLabel.textContent = `${MODE_LABELS[model.mode]} copy`;
         if (ui.compressLossNotice) {
             ui.compressLossNotice.textContent = model.mode === 'rasterize'
-                ? 'Every page becomes a JPEG image. Text search, text selection, links and editable features are removed. Your original stays unchanged.'
+                ? 'Every page becomes a JPEG image. Text search, text selection, links and editable features are removed.'
                 : model.mode === 'simplify'
-                    ? 'A flattened viewing copy removes links and editable features. Your original stays unchanged.'
-                    : 'Keeps supported text and links. Images may lose detail. Your original stays unchanged.';
+                    ? 'A flattened viewing copy removes links and editable features.'
+                    : 'Keeps supported text and links. Images may lose detail.';
         }
         if (ui.compressStartBtn) {
             ui.compressStartBtn.disabled = !ready || working || disposed;
@@ -158,13 +145,17 @@ export function createPdfCompressionController({ state, elements, downloadBlob, 
             ui.compressProgress.value = model.progress;
         }
         if (ui.compressStatus) {
-            ui.compressStatus.textContent = model.message || (model.file
-                ? 'Ready. Your original file will not be changed or uploaded.'
-                : 'Choose one PDF. Processing stays on this device; no account is needed.');
+            if (ui.compressStatus.textContent !== model.message) ui.compressStatus.textContent = model.message;
             ui.compressStatus.dataset.tone = model.status === 'error' ? 'error' : model.status === 'done' ? 'ready' : 'muted';
         }
-        const hasResult = Boolean(model.result && resultBlob);
-        if (ui.compressResult) ui.compressResult.hidden = false;
+        if (ui.compressResult) ui.compressResult.setAttribute('aria-busy', String(working));
+        if (ui.compressWorkingSize) ui.compressWorkingSize.hidden = !ready || hasResult;
+        if (ready && !hasResult) setMeasuredBytes(ui.compressWorkingBefore, model.file.size);
+        if (ui.compressOutput) ui.compressOutput.hidden = !hasResult || working;
+        if (ui.compressResultDetails) {
+            ui.compressResultDetails.hidden = !hasResult || working;
+            if (!hasResult) ui.compressResultDetails.open = false;
+        }
         if (ui.compressDownloadBtn) ui.compressDownloadBtn.disabled = !hasResult || working;
         if (ui.compressOriginalBtn) ui.compressOriginalBtn.disabled = !model.file;
         if (ui.compressBeforeSize) {
@@ -178,25 +169,27 @@ export function createPdfCompressionController({ state, elements, downloadBlob, 
                         : model.status === 'error' ? 'Unavailable' : 'Not calculated';
                 ui.compressResultSize.removeAttribute('title');
             }
-            if (ui.compressReduction) ui.compressReduction.textContent = '';
+            if (ui.compressReduction) {
+                ui.compressReduction.textContent = '';
+                delete ui.compressReduction.dataset.tone;
+            }
             if (ui.compressPageCount) ui.compressPageCount.textContent = '';
-            if (ui.compressResultNotice) ui.compressResultNotice.textContent = model.status === 'error'
-                ? 'No copy was created. Your original is unchanged.'
-                : model.status === 'cancelled' ? 'Calculation stopped. Recalculate only when you are ready.'
-                    : !model.file ? 'Choose a PDF to see the result.'
-                        : 'Calculating a separate copy on this device…';
+            if (ui.compressResultNotice) ui.compressResultNotice.textContent = '';
             if (ui.compressWarnings) { ui.compressWarnings.replaceChildren(); ui.compressWarnings.hidden = true; }
             return;
         }
         const { originalBytes, outputBytes, pageCount, warnings } = model.result;
         const percent = ((originalBytes - outputBytes) / originalBytes) * 100;
         setMeasuredBytes(ui.compressResultSize, outputBytes);
-        if (ui.compressReduction) ui.compressReduction.textContent = percent > 0
-            ? `${percent.toFixed(1)}% smaller`
-            : percent < 0 ? `${Math.abs(percent).toFixed(1)}% larger — no size saving` : 'Same size — no size saving';
+        if (ui.compressReduction) {
+            ui.compressReduction.textContent = percent > 0
+                ? `${percent.toFixed(1)}% smaller`
+                : percent < 0 ? `${Math.abs(percent).toFixed(1)}% larger — no size saving` : 'Same size — no size saving';
+            ui.compressReduction.dataset.tone = percent > 0 ? 'saving' : 'neutral';
+        }
         if (ui.compressPageCount) ui.compressPageCount.textContent = `${pageCount} ${pageCount === 1 ? 'page' : 'pages'}`;
         if (ui.compressResultNotice) ui.compressResultNotice.textContent = percent > 0
-            ? 'Ready to download. Your original stays unchanged.'
+            ? ''
             : 'This copy is not smaller. Try another preset or keep the original.';
         if (ui.compressWarnings) {
             ui.compressWarnings.replaceChildren(...warnings.map((warning) => {
@@ -216,7 +209,7 @@ export function createPdfCompressionController({ state, elements, downloadBlob, 
         const job = { abort: new AbortController() };
         activeJob = job;
         model.status = 'working';
-        model.message = 'Reading PDF on this device…';
+        model.message = 'Reading PDF…';
         render();
         const isCurrent = () => !disposed && owner === generation && !job.abort.signal.aborted;
         try {
@@ -226,7 +219,7 @@ export function createPdfCompressionController({ state, elements, downloadBlob, 
                 if (!isCurrent()) return;
                 const raw = typeof event === 'number' ? event : event?.progress;
                 if (Number.isFinite(raw)) model.progress = Math.max(0, Math.min(100, raw <= 1 ? raw * 100 : raw));
-                model.message = typeof event?.message === 'string' ? event.message : `Creating copy… ${Math.round(model.progress)}%`;
+                model.message = typeof event?.message === 'string' ? event.message : 'Reducing file size…';
                 render();
             } });
             bytes = null;
@@ -241,7 +234,7 @@ export function createPdfCompressionController({ state, elements, downloadBlob, 
             };
             model.status = 'done';
             model.progress = 100;
-            model.message = 'Size calculated. Nothing downloads until you choose Download copy.';
+            model.message = 'Size calculated. Download copy is ready.';
         } catch (error) {
             if (!isCurrent()) return;
             model.status = 'error';
@@ -298,20 +291,25 @@ export function createPdfCompressionController({ state, elements, downloadBlob, 
             ui.compressFileInput.value = '';
         });
         listen(ui.compressDropzone, 'click', () => ui.compressFileInput?.click());
-        listen(ui.compressDropzone, 'keydown', (event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                ui.compressFileInput?.click();
-            }
+        const dropTarget = ui.compressDropzone?.closest('.pdf-compress-source') || ui.compressDropzone;
+        listen(dropTarget, 'dragover', (event) => {
+            if (!event.dataTransfer?.types.includes('Files')) return;
+            event.preventDefault();
+            event.stopPropagation();
         });
-        listen(ui.compressDropzone, 'dragover', (event) => event.preventDefault());
-        listen(ui.compressDropzone, 'drop', (event) => { event.preventDefault(); setFiles(event.dataTransfer?.files); });
+        listen(dropTarget, 'drop', (event) => {
+            if (!event.dataTransfer?.files.length) return;
+            event.preventDefault();
+            event.stopPropagation();
+            setFiles(event.dataTransfer.files);
+        });
         listen(ui.compressMode, 'change', () => changeOption('mode', ui.compressMode.value));
         listen(ui.compressPreset, 'change', () => changeOption('preset', ui.compressPreset.value));
         listen(ui.compressStartBtn, 'click', start);
         listen(ui.compressCancelBtn, 'click', cancel);
         listen(ui.compressClearBtn, 'click', () => {
             invalidate(); model.file = null; model.status = 'idle'; model.message = ''; render();
+            ui.compressDropzone?.focus();
         });
         listen(ui.compressDownloadBtn, 'click', () => {
             if (!resultBlob || !model.result || activeJob) return;
@@ -319,16 +317,7 @@ export function createPdfCompressionController({ state, elements, downloadBlob, 
             save(resultBlob, sanitizePdfFilename(`${base}-${model.result.mode}-${model.result.preset}.pdf`));
         });
         listen(ui.compressOriginalBtn, 'click', () => save(model.file, sanitizePdfFilename(model.file?.name || 'original.pdf')));
-        listen(window, 'resize', syncResultPosition);
-        const output = ui.compressPanel?.querySelector('.pdf-compress-output');
-        if (output && typeof ResizeObserver === 'function') {
-            resultLayoutObserver = new ResizeObserver(syncResultPosition);
-            resultLayoutObserver.observe(output);
-            const topbar = ui.compressPanel.closest('.app-workspace')?.querySelector('.workspace-topbar');
-            if (topbar) resultLayoutObserver.observe(topbar);
-        }
         render();
-        syncResultPosition();
     }
 
     return {
@@ -337,7 +326,6 @@ export function createPdfCompressionController({ state, elements, downloadBlob, 
             if (disposed) return;
             disposed = true;
             invalidate();
-            resultLayoutObserver?.disconnect();
             model.file = null;
             for (const [target, event, callback] of listeners) target.removeEventListener(event, callback);
             listeners.length = 0;

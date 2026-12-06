@@ -5,7 +5,7 @@ const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
 
 async function openPdfConverter(page) {
     await page.goto('/pdf');
-    await expect(page.getByRole('heading', { name: 'PDF Converter' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'PDF', exact: true })).toBeVisible();
     await expect(page.locator('[data-pdf-task]')).toHaveCount(5);
 }
 
@@ -171,6 +171,28 @@ test('PDF Converter keeps one task panel visible without mobile overflow', async
         scrollWidth: document.documentElement.scrollWidth
     }));
     expect(viewport.scrollWidth).toBeLessThanOrEqual(viewport.clientWidth);
+});
+
+test('narrow PDF tasks expose one file picker and do not put OCR help ahead of input', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 760 });
+    await openPdfConverter(page);
+    for (const [task, label] of [
+        ['combine', 'Choose PDF files'],
+        ['pdf-images', 'Choose PDF files'],
+        ['images-pdf', 'Choose image files'],
+        ['ocr', 'Choose a scanned PDF or image']
+    ]) {
+        await page.locator(`[data-pdf-task="${task}"]`).click();
+        const input = page.getByRole('button', { name: label, exact: true });
+        await expect(input).toHaveCount(1);
+        await expect(input).toBeInViewport();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    }
+    await expect(page.getByText('Your file is never uploaded.', {exact:true})).toBeVisible();
+    const help = page.locator('.pdf-ocr-help');
+    await expect(help).not.toHaveAttribute('open', '');
+    await help.getByText('About OCR and privacy').click();
+    await expect(help.getByText('Existing searchable text is reused.', { exact:false })).toBeVisible();
 });
 
 test('PDF to Images exports a selected PDF page as a PNG', async ({ page }) => {

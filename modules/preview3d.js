@@ -1,21 +1,21 @@
-import { OBJ_ZOOM_MIN, OBJ_ZOOM_MAX, BED_PRESETS } from './config.js?v=r-09bfffa74eadf02c';
+import { OBJ_ZOOM_MIN, OBJ_ZOOM_MAX, BED_PRESETS } from './config.js?v=r-452a6e18432f1817';
 import {
     fitObjScalePlanToGeometryBounds,
     formatObjScalePercent
-} from './obj-scale.js?v=r-09bfffa74eadf02c';
+} from './obj-scale.js?v=r-452a6e18432f1817';
 import {
     buildObjGeometryBundle,
     buildObjModelPlan,
     retargetObjModelPlanPrintStyle,
     updateObjModelPlanLayerHeights
-} from './obj-model-plan.js?v=r-09bfffa74eadf02c';
-import { resolveMergedLayerGroups } from './shared/trace-utils.js?v=r-09bfffa74eadf02c';
-import { getGeometryBundleBounds } from './shared/print-validation.js?v=r-09bfffa74eadf02c';
-import { updateMagnetPocketStatus } from './shared/magnet-pocket-controls.js?v=r-09bfffa74eadf02c';
+} from './obj-model-plan.js?v=r-452a6e18432f1817';
+import { resolveMergedLayerGroups } from './shared/trace-utils.js?v=r-452a6e18432f1817';
+import { getGeometryBundleBounds } from './shared/print-validation.js?v=r-452a6e18432f1817';
+import { updateMagnetPocketStatus } from './shared/magnet-pocket-controls.js?v=r-452a6e18432f1817';
 import {
     createObjGeometrySnapshot,
     objGeometrySnapshotsMatch
-} from './shared/obj-geometry-snapshot.js?v=r-09bfffa74eadf02c';
+} from './shared/obj-geometry-snapshot.js?v=r-452a6e18432f1817';
 
 const BED_CONTACT_EPSILON = 0.005;
 const BED_FIT_TOLERANCE_MM = 0.05;
@@ -35,6 +35,20 @@ function createFrameState({ THREERef, footprintWidth, footprintDepth, modelHeigh
         panScale: frameMaxDim > 0 ? frameMaxDim / 320 : 1,
         fitTarget: new THREERef.Vector3(0, -distance * 0.82, distance * 1.08 + lift),
         lookAtTarget: new THREERef.Vector3(0, 0, BED_CONTACT_EPSILON + Math.max(modelHeight * 0.35, 2))
+    };
+}
+
+// Frame the model separately from the (typically much larger) print bed.
+// A bounding sphere keeps the silhouette in view when inspecting at an angle.
+function createModelFrame({ THREERef, footprintWidth, footprintDepth, modelHeight, camera }) {
+    const radius = Math.max(2, Math.hypot(footprintWidth, footprintDepth, modelHeight) / 2);
+    const halfVerticalFov = camera.fov * Math.PI / 360;
+    const halfFov = Math.atan(Math.tan(halfVerticalFov) * Math.min(1, camera.aspect));
+    const distance = 1.14 * radius / Math.sin(halfFov);
+    const center = BED_CONTACT_EPSILON + modelHeight * 0.35;
+    return {
+        target: new THREERef.Vector3(0, -distance * 0.42, center + distance * 0.91),
+        lookAtTarget: new THREERef.Vector3(0, 0, center)
     };
 }
 
@@ -73,6 +87,10 @@ export function createObjPreview({
     const tracer = ImageTracer || window.ImageTracer;
     const model = modelControls || {};
     const view = viewControls || {};
+    const cameraPanel = view.objPreviewCanvas?.closest('.model-preview-card');
+    const navigation = cameraPanel?.querySelector('[data-obj-navigation]');
+    const gestureToggle = navigation?.querySelector('[data-obj-gestures]');
+    const gestureHint = navigation?.querySelector('[data-obj-gesture-hint]');
     // `modelControls` are shared with the other 3D tab, so a background render
     // must not write back into them.
     const ownsSharedModelControls = () => (typeof isTabActive === 'function' ? isTabActive() : true);
@@ -149,16 +167,20 @@ export function createObjPreview({
 
         const onPointerDown = (event) => {
             if (event.button !== 0 && event.button !== 1) return;
+            if (event.pointerType === 'touch' && !gesturesEnabled()) return;
+            if (preview.pointerId != null || !preview.target) return;
             preview.isDragging = true;
+            preview.pointerId = event.pointerId;
             preview.dragButton = event.button;
             preview.lastX = event.clientX;
             preview.lastY = event.clientY;
+            if (gesturesEnabled()) canvas.focus({ preventScroll: true });
             event.preventDefault();
             if (canvas.setPointerCapture) canvas.setPointerCapture(event.pointerId);
         };
 
         const onPointerMove = (event) => {
-            if (!preview.isDragging || !preview.viewGroup) return;
+            if (preview.pointerId !== event.pointerId || !preview.viewGroup) return;
             const deltaX = event.clientX - preview.lastX;
             const deltaY = event.clientY - preview.lastY;
             preview.lastX = event.clientX;
@@ -179,22 +201,76 @@ export function createObjPreview({
         };
 
         const onPointerUp = (event) => {
-            preview.isDragging = false;
-            if (canvas.releasePointerCapture) canvas.releasePointerCapture(event.pointerId);
+            if (preview.pointerId === event.pointerId) stopPreviewDrag();
         };
 
         const onWheel = (event) => {
+            if (!gesturesEnabled() || !preview.target || event.ctrlKey || event.metaKey || !event.deltaY) return;
             event.preventDefault();
-            const delta = Math.sign(event.deltaY);
-            setZoom(preview.zoom * (delta > 0 ? 1.08 : 0.92));
+            setZoom(preview.zoom * (event.deltaY < 0 ? 1.08 : 1 / 1.08));
         };
 
         canvas.addEventListener('pointerdown', onPointerDown);
         window.addEventListener('pointermove', onPointerMove);
         window.addEventListener('pointerup', onPointerUp);
-        canvas.addEventListener('pointerleave', onPointerUp);
+        canvas.addEventListener('pointercancel', onPointerUp);
+        canvas.addEventListener('lostpointercapture', onPointerUp);
         canvas.addEventListener('wheel', onWheel, { passive: false });
         canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+    }
+
+    function gesturesEnabled() {
+        return gestureToggle?.getAttribute('aria-pressed') === 'true';
+    }
+
+    function stopPreviewDrag() {
+        const preview = state.objPreview;
+        const id = preview.pointerId;
+        preview.isDragging = false;
+        preview.pointerId = null;
+        if (id != null && view.objPreviewCanvas?.hasPointerCapture(id)) view.objPreviewCanvas.releasePointerCapture(id);
+    }
+
+    function setGestures(enabled) {
+        gestureToggle?.setAttribute('aria-pressed', String(enabled));
+        view.objPreviewCanvas?.toggleAttribute('data-gestures-enabled', enabled);
+        if (gestureHint) gestureHint.hidden = !enabled;
+        if (!enabled) stopPreviewDrag();
+    }
+
+    function bindCameraNavigation() {
+        if (!navigation) return;
+        const preview = state.objPreview;
+        navigation.addEventListener('click', (event) => {
+            if (event.target.closest('[data-obj-gestures]')) {
+                setGestures(!gesturesEnabled());
+                return;
+            }
+            const action = event.target.closest('[data-obj-camera]')?.dataset.objCamera;
+            if (!action || !preview.target || !preview.viewGroup) return;
+            if (action === 'zoom-in' || action === 'zoom-out') {
+                setZoom(preview.zoom * (action === 'zoom-in' ? 1.18 : 1 / 1.18));
+                return;
+            }
+            const step = Math.PI / 12;
+            if (action === 'left') preview.rotationY -= step;
+            if (action === 'right') preview.rotationY += step;
+            if (action === 'up') preview.rotationX -= step;
+            if (action === 'down') preview.rotationX += step;
+            preview.viewGroup.rotation.set(preview.rotationX, preview.rotationY, 0);
+            renderFrame();
+        });
+        const leaveCamera = (event) => {
+            if (gesturesEnabled() && !cameraPanel.contains(event.target)) setGestures(false);
+        };
+        document.addEventListener('pointerdown', leaveCamera, { capture: true });
+        document.addEventListener('focusin', leaveCamera);
+        document.addEventListener('keydown', (event) => {
+            if (event.key !== 'Escape' || !gesturesEnabled()) return;
+            setGestures(false);
+            if (cameraPanel.contains(document.activeElement)) gestureToggle.focus({ preventScroll: true });
+            event.preventDefault();
+        });
     }
 
     function resize() {
@@ -313,6 +389,8 @@ export function createObjPreview({
         if (!view.objPreviewPlaceholder) return;
         view.objPreviewPlaceholder.textContent = text;
         view.objPreviewPlaceholder.style.display = show ? 'flex' : 'none';
+        if (navigation) navigation.hidden = show;
+        if (show && gesturesEnabled()) setGestures(false);
     }
 
     function scheduleRetry() {
@@ -621,17 +699,29 @@ export function createObjPreview({
         updateTargetLockButton();
     }
 
-    function fitView() {
+    function fitView(modelFrame = null) {
         const preview = state.objPreview;
         if (!preview.viewGroup) return;
 
         preview.panX = 0;
         preview.panY = 0;
         preview.viewGroup.position.set(0, 0, 0);
-        if (preview.fitTarget) preview.target = preview.fitTarget.clone();
-        if (preview.fitLookAtTarget) preview.lookAtTarget = preview.fitLookAtTarget.clone();
+        const target = modelFrame?.target || preview.fitTarget;
+        const lookAtTarget = modelFrame?.lookAtTarget || preview.fitLookAtTarget;
+        if (target) preview.target = target.clone();
+        if (lookAtTarget) preview.lookAtTarget = lookAtTarget.clone();
         preview.needsFit = false;
         setZoom(1);
+    }
+
+    function getModelFrame(bounds, scalePlan, height) {
+        return createModelFrame({
+            THREERef: window.THREE,
+            footprintWidth: bounds?.isValid ? bounds.width : scalePlan.footprintWidth,
+            footprintDepth: bounds?.isValid ? bounds.depth : scalePlan.footprintDepth,
+            modelHeight: height,
+            camera: state.objPreview.camera
+        });
     }
 
     function recenterView() {
@@ -1274,7 +1364,7 @@ export function createObjPreview({
             if (view.printOrientationNote) {
                 view.printOrientationNote.textContent = plan.amsPrintStyle === 'face-down'
                     ? 'Bed orientation · color face underneath'
-                    : 'Raised face · drag to rotate';
+                    : 'Raised face';
             }
 
             const scalePlan = plan.scalePlan;
@@ -1372,8 +1462,11 @@ export function createObjPreview({
             preview.fitLookAtTarget = frameState.lookAtTarget;
 
             if (preview.needsFit || !preview.target) {
-                preview.target = frameState.fitTarget.clone();
-                preview.lookAtTarget = frameState.lookAtTarget.clone();
+                const modelFrame = view.objFitModelView
+                    ? getModelFrame(actualBounds, scalePlan, actualBounds.isValid ? actualBounds.height : plan.totalHeight)
+                    : null;
+                preview.target = (modelFrame?.target || frameState.fitTarget).clone();
+                preview.lookAtTarget = (modelFrame?.lookAtTarget || frameState.lookAtTarget).clone();
                 preview.needsFit = false;
             }
 
@@ -1429,6 +1522,7 @@ export function createObjPreview({
     }
 
     function bindControls() {
+        bindCameraNavigation();
         if (view.objBuildPlateToggle) {
             view.objBuildPlateToggle.addEventListener('click', () => {
                 setBuildPlateVisible(state.objPreview.showBuildPlate === false);
@@ -1446,6 +1540,14 @@ export function createObjPreview({
         }
         if (view.objFitView) {
             view.objFitView.addEventListener('click', () => fitView());
+        }
+        if (view.objFitModelView) {
+            view.objFitModelView.addEventListener('click', () => {
+                const preview = state.objPreview;
+                const bounds = preview.lastActualBounds;
+                if (!bounds?.isValid || !preview.camera) return;
+                fitView(getModelFrame(bounds, null, bounds.height));
+            });
         }
         if (view.objRecenter) {
             view.objRecenter.addEventListener('click', () => recenterView());
