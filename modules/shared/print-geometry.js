@@ -1,4 +1,4 @@
-import { markTransparentPixels, stripTransparentPalette } from './image-utils.js?v=r-09bfffa74eadf02c';
+import { markTransparentPixels, stripTransparentPalette } from './image-utils.js?v=r-452a6e18432f1817';
 
 const MASK_POINT_DIVISIONS = 48;
 const MASK_ALPHA_THRESHOLD = 127;

@@ -6,7 +6,7 @@ import {
     getFormatLabel,
     getRasterExtension,
     getScaledDimensions
-} from '../raster-utils.js?v=r-09bfffa74eadf02c';
+} from '../raster-utils.js?v=r-452a6e18432f1817';
 import {
     ADJUSTMENT_KEYS,
     DEFAULT_ADJUSTMENTS,
@@ -15,7 +15,7 @@ import {
     isNeutralAdjustments,
     matchFilterPreset,
     normalizeAdjustments
-} from '../shared/image-adjust.js?v=r-09bfffa74eadf02c';
+} from '../shared/image-adjust.js?v=r-452a6e18432f1817';
 
 // Live preview never renders above this edge length. Sliders re-run the whole
 // adjustment pass on every debounced tick, so a 6000px source would otherwise
@@ -299,6 +299,9 @@ export function createRasterTabController({
 
         canvas.width = previewCanvas.width;
         canvas.height = previewCanvas.height;
+        if (canvas.parentElement) {
+            canvas.parentElement.style.setProperty('--raster-preview-ratio', `${canvas.width} / ${canvas.height}`);
+        }
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
 
@@ -852,12 +855,10 @@ export function createRasterTabController({
     // ── Lifecycle ───────────────────────────────────────────────────────────
 
     function syncRasterEmptyState() {
-        const emptyState = dom('raster-empty-state');
         const content = dom('raster-content');
         const originalPreview = dom('raster-original-preview');
         const originalImg = dom('raster-original-img');
         const hasImage = hasSingleImageLoaded();
-        if (emptyState) emptyState.classList.toggle('hidden', hasImage);
         if (content) content.classList.toggle('hidden', !hasImage);
         if (originalPreview) originalPreview.classList.toggle('hidden', !hasImage);
         if (originalImg && hasImage && elements.sourceImage?.src) {

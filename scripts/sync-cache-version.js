@@ -41,6 +41,7 @@ const releaseHashFiles = [...new Set([
     path.join(root, 'imagetracer_v1.2.6.js'),
     path.join(root, 'style.css'),
     path.join(root, 'stage-theme.css'),
+    path.join(root, 'folio.css'),
     path.join(root, 'annotate.css'),
     path.join(root, 'landing.css'),
     path.join(root, 'landing.js'),
@@ -48,6 +49,7 @@ const releaseHashFiles = [...new Set([
     path.join(root, '3d-obj.html'),
     path.join(root, 'index.html'),
     path.join(root, 'auth', 'callback', 'index.html'),
+    ...walkFiles(path.join(root, 'assets', 'codex'), (_filePath, filename) => /\.(?:webp|svg)$/.test(filename)),
     ...walkFiles(path.join(root, 'guides'), (_filePath, filename) => /\.(?:html|css)$/.test(filename)),
     ...walkFiles(path.join(root, 'modules'), (_filePath, filename) => !/ \d+\.[^.]+$/.test(filename)),
     ...walkFiles(path.join(root, 'vendor'), (_filePath, filename) => !filename.startsWith('.'))
@@ -79,6 +81,7 @@ function normalizeTextForReleaseHash(filePath, source) {
             .replace(/(style\.css)\?v=[^"']+/g, '$1?v=' + GENERATED_VERSION_PLACEHOLDER)
             .replace(/(annotate\.css)\?v=[^"']+/g, '$1?v=' + GENERATED_VERSION_PLACEHOLDER)
             .replace(/(stage-theme\.css)\?v=[^"']+/g, '$1?v=' + GENERATED_VERSION_PLACEHOLDER)
+            .replace(/(folio\.css)\?v=[^"']+/g, '$1?v=' + GENERATED_VERSION_PLACEHOLDER)
             .replace(/(\/guides\/guide\.css)\?v=[^"']+/g, '$1?v=' + GENERATED_VERSION_PLACEHOLDER)
             .replace(/(landing\.css)\?v=[^"']+/g, '$1?v=' + GENERATED_VERSION_PLACEHOLDER)
             .replace(/(landing\.js)\?v=[^"']+/g, '$1?v=' + GENERATED_VERSION_PLACEHOLDER)
@@ -164,6 +167,7 @@ function main() {
             .replace(/(app-bootstrap\.js)\?v=[^"']+/g, '$1?v=' + version)
             .replace(/(style\.css)\?v=[^"']+/g, '$1?v=' + version)
             .replace(/(stage-theme\.css)\?v=[^"']+/g, '$1?v=' + version)
+            .replace(/(folio\.css)\?v=[^"']+/g, '$1?v=' + version)
             .replace(/(annotate\.css)\?v=[^"']+/g, '$1?v=' + version)
             .replace(/(genesis-id\.css)\?v=[^"']+/g, '$1?v=' + version)
             .replace(/(genesis-id\.js)\?v=[^"']+/g, '$1?v=' + version);

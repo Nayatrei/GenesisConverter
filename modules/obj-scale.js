@@ -1,4 +1,4 @@
-import { BED_PRESETS } from './config.js?v=r-09bfffa74eadf02c';
+import { BED_PRESETS } from './config.js?v=r-452a6e18432f1817';
 
 const OBJ_SCALE_MIN = 0.1;
 const OBJ_SCALE_MAX = 200;

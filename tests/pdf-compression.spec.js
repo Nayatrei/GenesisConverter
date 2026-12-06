@@ -8,20 +8,22 @@ async function installHarness(page, behavior = 'larger', fallbackDownload = fals
         shell.id = 'compression-test-shell';
         shell.innerHTML = `
             <input id="c-file" type="file"><button id="c-drop">Choose PDF</button>
-            <span id="c-name"></span><span id="c-source"></span>
+            <span id="c-name"></span>
             <select id="c-mode"><option value="optimize">Standard</option><option value="simplify">View-only</option><option value="rasterize">Image-only</option></select>
             <select id="c-preset"><option value="high">High</option><option value="balanced">Balanced</option><option value="small">Small</option></select>
             <p id="c-loss"></p>
             <button id="c-start">Start</button><button id="c-cancel">Cancel</button><button id="c-clear">Clear</button>
             <p id="c-status"></p><progress id="c-progress" max="100"></progress>
-            <div id="c-result"><span id="c-before"></span><span id="c-size"></span><span id="c-reduction"></span><span id="c-pages"></span><p id="c-notice"></p><ul id="c-warnings"></ul></div>
+            <div id="c-working"><span id="c-working-before"></span></div>
+            <div id="c-output"><div id="c-result"><span id="c-before"></span><span id="c-size"></span><span id="c-reduction"></span><span id="c-pages"></span><p id="c-notice"></p><ul id="c-warnings"></ul></div></div>
             <button id="c-download">Copy</button><button id="c-original">Original</button>`;
         document.body.append(shell);
         const names = {
             compressPanel: shell, compressFileInput: '#c-file', compressDropzone: '#c-drop', compressFilename: '#c-name',
-            compressSourceSize: '#c-source', compressMode: '#c-mode', compressPreset: '#c-preset', compressLossNotice: '#c-loss',
+            compressMode: '#c-mode', compressPreset: '#c-preset', compressLossNotice: '#c-loss',
             compressStartBtn: '#c-start',
             compressCancelBtn: '#c-cancel', compressClearBtn: '#c-clear', compressStatus: '#c-status', compressProgress: '#c-progress',
+            compressWorkingSize: '#c-working', compressWorkingBefore: '#c-working-before', compressOutput: '#c-output',
             compressResult: '#c-result', compressBeforeSize: '#c-before', compressResultSize: '#c-size', compressReduction: '#c-reduction', compressPageCount: '#c-pages',
             compressResultNotice: '#c-notice', compressWarnings: '#c-warnings', compressDownloadBtn: '#c-download', compressOriginalBtn: '#c-original'
         };
@@ -46,7 +48,7 @@ async function installHarness(page, behavior = 'larger', fallbackDownload = fals
     }, { behavior, fallbackDownload });
 }
 
-test('Reduce Size balances upload/download cards and enables direct download after automatic flattened measurement', async ({ page }) => {
+test('Reduce Size uses one reading flow and enables download after automatic flattened measurement', async ({ page }) => {
     const source = await PDFDocument.create();
     source.addPage([240, 180]).drawText('Automatic flattened measurement', { x: 10, y: 100, size: 12 });
     const bytes = Buffer.from(await source.save());
@@ -62,54 +64,44 @@ test('Reduce Size balances upload/download cards and enables direct download aft
     await expect(page.locator('#pdf-compress-mode option')).toHaveCount(3);
     await expect(page.locator('#pdf-compress-mode')).toHaveValue('simplify');
     await expect(page.locator('#pdf-compress-panel input[type="checkbox"]')).toHaveCount(0);
-    await expect(page.locator('.pdf-compress-download-card > svg')).toHaveCount(0);
     await expect(page.locator('#pdf-compress-download-btn > svg')).toHaveAttribute('width', '22');
     await expect(page.locator('#pdf-compress-download-btn > svg')).toHaveAttribute('height', '22');
-    await expect(page.locator('#pdf-compress-download-btn')).toBeVisible();
+    await expect(page.locator('#pdf-compress-dropzone')).toBeVisible();
+    await expect(page.locator('#pdf-compress-download-btn')).toBeHidden();
+    await expect(page.locator('#pdf-compress-result-details')).toBeHidden();
+    await expect(page.locator('#pdf-compress-options-current')).toHaveText('Flattened · Balanced');
     await expect(page.locator('#pdf-compress-download-btn')).toBeDisabled();
-    await expect(page.locator('#pdf-compress-loss-notice')).toBeVisible();
-    await expect(page.locator('#pdf-compress-loss-notice')).toContainText('flattened');
-    expect(await page.locator('#pdf-compress-loss-notice').evaluate((element) => element.closest('details') === null)).toBe(true);
-    expect(await page.locator('.pdf-compress-size-comparison').evaluate((element) =>
-        element.closest('.pdf-compress-output') !== null
-    )).toBe(true);
-    await expect(page.locator('#pdf-compress-start-btn')).toBeDisabled();
     await page.locator('#pdf-compress-file-input').setInputFiles({ name: 'example.pdf', mimeType: 'application/pdf', buffer: bytes });
+    await expect(page.locator('#pdf-compress-dropzone')).toHaveAccessibleName('Choose another PDF');
     await expect(page.locator('#pdf-compress-before-size')).toHaveText(bytes.length < 1000 ? `${bytes.length} B` : `${(bytes.length / 1000).toFixed(2)} KB`);
     await expect(page.locator('#pdf-compress-result')).toBeVisible();
     await expect(page.locator('#pdf-compress-result-size')).toHaveAttribute('title', /bytes \(decimal units\)/);
-    expect(await page.locator('.pdf-compress-size-comparison').evaluate((element) => {
-        const comparison = element.getBoundingClientRect();
-        const panel = element.closest('#pdf-compress-panel').getBoundingClientRect();
-        return comparison.top >= panel.top && comparison.bottom <= Math.min(panel.bottom, innerHeight);
-    })).toBe(true);
-    await expect(page.locator('#pdf-compress-start-btn')).toBeEnabled();
+    await expect(page.locator('#pdf-compress-result-label')).toHaveText('Flattened copy');
     await expect(page.locator('#pdf-compress-download-btn')).toBeEnabled();
     const layout = await page.evaluate(() => {
         const source = document.querySelector('.pdf-compress-source').getBoundingClientRect();
-        const output = document.querySelector('.pdf-compress-output').getBoundingClientRect();
+        const comparison = document.querySelector('.pdf-compress-size-comparison').getBoundingClientRect();
         const button = document.querySelector('#pdf-compress-download-btn').getBoundingClientRect();
-        const notice = document.querySelector('#pdf-compress-result-notice').getBoundingClientRect();
-        return { sourceWidth: source.width, outputWidth: output.width, sourceTop: source.top, outputTop: output.top,
-            sourceHeight: source.height, outputHeight: output.height, buttonWidth: button.width, buttonHeight: button.height,
-            buttonBottom: button.bottom, noticeTop: notice.top };
+        const options = document.querySelector('#pdf-compress-options-summary').getBoundingClientRect();
+        return { sourceBottom: source.bottom, comparisonTop: comparison.top, comparisonBottom: comparison.bottom,
+            buttonTop: button.top, buttonWidth: button.width, buttonHeight: button.height, buttonBottom: button.bottom,
+            optionsTop: options.top };
     });
-    expect(Math.abs(layout.sourceWidth - layout.outputWidth)).toBeLessThan(2);
-    expect(Math.abs(layout.sourceTop - layout.outputTop)).toBeLessThan(2);
-    await expect(page.locator('#pdf-compress-panel')).toHaveAttribute('data-result-sticky', 'true');
-    expect(await page.locator('.pdf-compress-output').evaluate((element) => getComputedStyle(element).position)).toBe('sticky');
-    expect(layout.buttonWidth).toBeGreaterThan(layout.outputWidth * 0.7);
-    expect(layout.buttonHeight).toBeGreaterThanOrEqual(64);
-    expect(layout.buttonBottom).toBeLessThanOrEqual(layout.noticeTop);
+    expect(layout.sourceBottom).toBeLessThan(layout.comparisonTop);
+    expect(layout.comparisonBottom).toBeLessThan(layout.buttonTop);
+    expect(layout.buttonWidth).toBeGreaterThanOrEqual(280);
+    expect(layout.buttonHeight).toBeGreaterThanOrEqual(54);
+    expect(layout.buttonBottom).toBeLessThan(layout.optionsTop);
+    await expect(page.locator('.pdf-compress-output')).toHaveCSS('position', 'static');
+    await expect(page.locator('#pdf-compress-original-btn')).toBeHidden();
     await expect(page.locator('.pdf-compress-result-details')).not.toHaveAttribute('open', '');
     await expect(page.locator('#pdf-compress-warnings')).toBeHidden();
-    await page.setViewportSize({ width: 1280, height: 360 });
-    await expect(page.locator('#pdf-compress-panel')).toHaveAttribute('data-result-sticky', 'false');
-    expect(await page.locator('.pdf-compress-output').evaluate((element) => getComputedStyle(element).position)).toBe('static');
-    await page.setViewportSize({ width: 1280, height: 720 });
-    await expect(page.locator('#pdf-compress-panel')).toHaveAttribute('data-result-sticky', 'true');
     await page.locator('#pdf-compress-options-summary').click();
+    await expect(page.locator('#pdf-compress-start-btn')).toBeEnabled();
+    await expect(page.locator('#pdf-compress-loss-notice')).toContainText('flattened');
     await page.locator('#pdf-compress-mode').selectOption('optimize');
+    await expect(page.locator('#pdf-compress-options-current')).toHaveText('Standard · Balanced');
+    await expect(page.locator('#pdf-compress-result-label')).toHaveText('Standard copy');
     await expect(page.locator('#pdf-compress-result-size')).toHaveAttribute('title', /bytes \(decimal units\)/);
     await page.locator('#pdf-compress-mode').selectOption('rasterize');
     await expect(page.locator('#pdf-compress-loss-notice')).toContainText('Text search, text selection, links');
@@ -147,6 +139,9 @@ test('Replacement aborts old work, rejects stale results and never runs two PDF 
     await page.goto('/pdf');
     await installHarness(page, 'deferred');
     await expect(page.locator('#c-status')).toHaveText('Halfway through PDF');
+    await expect(page.locator('#c-working')).toBeVisible();
+    await expect(page.locator('#c-working-before')).toHaveText('100 B');
+    await expect(page.locator('#c-output')).toBeHidden();
     await expect(page.locator('#c-before')).toHaveText('100 B');
     await expect(page.locator('#c-size')).toHaveText('Calculating…');
     await expect(page.locator('#c-download')).toBeDisabled();
@@ -268,8 +263,8 @@ test('Mobile Reduce Size click reveals the chooser below the sticky header and k
     await expect(page.locator('#pdf-task-combine-btn')).toHaveAttribute('aria-pressed', 'false');
     await page.locator('#pdf-compress-file-input').setInputFiles({ name: 'mobile.pdf', mimeType: 'application/pdf', buffer: pdfBytes });
     const expectedSize = pdfBytes.length < 1000 ? `${pdfBytes.length} B` : `${(pdfBytes.length / 1000).toFixed(2)} KB`;
-    await expect(page.locator('#pdf-compress-source-size')).toHaveText(expectedSize);
-    await expect(page.locator('#pdf-compress-source-size')).toHaveAttribute('title', `${pdfBytes.length.toLocaleString('en-US')} bytes (decimal units)`);
+    await expect(page.locator('#pdf-compress-before-size')).toHaveText(expectedSize);
+    await expect(page.locator('#pdf-compress-before-size')).toHaveAttribute('title', `${pdfBytes.length.toLocaleString('en-US')} bytes (decimal units)`);
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.locator('.app-sidebar')).toBeHidden();
     await page.locator('#pdf-task-combine-btn').click();
@@ -277,7 +272,7 @@ test('Mobile Reduce Size click reveals the chooser below the sticky header and k
     await page.locator('#pdf-task-compress-btn').click();
     await expect(page.locator('#pdf-compress-dropzone')).toBeFocused();
     const position = await page.evaluate(() => {
-        const header = document.querySelector('.workspace-topbar').getBoundingClientRect();
+        const header = document.querySelector('.stage-header').getBoundingClientRect();
         const panel = document.querySelector('#pdf-compress-panel').getBoundingClientRect();
         const chooser = document.querySelector('#pdf-compress-dropzone').getBoundingClientRect();
         return { headerBottom: header.bottom, panelTop: panel.top, chooserTop: chooser.top, chooserBottom: chooser.bottom, viewportHeight: window.innerHeight };

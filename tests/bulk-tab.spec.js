@@ -41,10 +41,14 @@ test('Bulk ZIP keeps every file and preserves filenames by default', async ({ pa
     await page.locator('.segmented-control-tab[data-tab="bulk"]').click();
 
     await expect(page.locator('#bulk-keep-names')).toBeChecked();
+    await expect(page.getByRole('button', { name: 'Fixed size' })).toBeEnabled();
+    await expect(page.locator('#bulk-download-btn')).toBeHidden();
 
     await page.locator('#bulk-folder-input').setInputFiles(inputDirectory);
 
     await expect(page.locator('#bulk-preview-count')).toHaveText('3');
+    await expect(page.locator('#bulk-export-count')).toHaveText('3 images in this ZIP');
+    await expect(page.locator('.folio-bulk-export #bulk-total-saved-percent')).toContainText('%');
     await expect(page.locator('#bulk-preview-list .bulk-result-row')).toHaveCount(3);
     await expect(page.locator('#bulk-preview-list')).toContainText('shared.png');
     await expect(page.locator('#bulk-preview-list')).toContainText('shared_2.png');

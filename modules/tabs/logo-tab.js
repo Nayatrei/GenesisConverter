@@ -1,46 +1,46 @@
-import { SLIDER_TOOLTIPS } from '../config.js?v=r-09bfffa74eadf02c';
-import { createObjPreview } from '../preview3d.js?v=r-09bfffa74eadf02c';
-import { createObjExporter } from '../export3d.js?v=r-09bfffa74eadf02c';
+import { SLIDER_TOOLTIPS } from '../config.js?v=r-452a6e18432f1817';
+import { createObjPreview } from '../preview3d.js?v=r-452a6e18432f1817';
+import { createObjExporter } from '../export3d.js?v=r-452a6e18432f1817';
 import {
     hasTransparentPixels,
     markTransparentPixels,
     quantizeImageDataToFixedPalette,
     remapQuantizedPaletteToColors,
     stripTransparentPalette
-} from '../shared/image-utils.js?v=r-09bfffa74eadf02c';
-import { debounce, layerHasPaths, buildTracedataSubset, createMergedTracedata, assess3DPrintQuality } from '../shared/trace-utils.js?v=r-09bfffa74eadf02c';
-import { saveInitialSliderValues, updateAllSliderDisplays, resetSlidersToInitial } from '../shared/slider-manager.js?v=r-09bfffa74eadf02c';
-import { createZoomPanController } from '../shared/zoom-pan.js?v=r-09bfffa74eadf02c';
-import { svgToPng } from '../shared/svg-renderer.js?v=r-09bfffa74eadf02c';
-import { createPaletteManager } from '../shared/palette-manager.js?v=r-09bfffa74eadf02c';
-import { buildWeldedSilhouetteSvgString } from '../shared/silhouette-builder.js?v=r-09bfffa74eadf02c';
-import { formatObjScalePercent } from '../obj-scale.js?v=r-09bfffa74eadf02c';
-import { createHtmlEditor, extractDeclaredHtmlColors, SOURCE_ONLY_STATUS } from './logo/html-editor.js?v=r-09bfffa74eadf02c';
+} from '../shared/image-utils.js?v=r-452a6e18432f1817';
+import { debounce, layerHasPaths, buildTracedataSubset, createMergedTracedata, assess3DPrintQuality } from '../shared/trace-utils.js?v=r-452a6e18432f1817';
+import { saveInitialSliderValues, updateAllSliderDisplays, resetSlidersToInitial } from '../shared/slider-manager.js?v=r-452a6e18432f1817';
+import { createZoomPanController } from '../shared/zoom-pan.js?v=r-452a6e18432f1817';
+import { svgToPng } from '../shared/svg-renderer.js?v=r-452a6e18432f1817';
+import { createPaletteManager } from '../shared/palette-manager.js?v=r-452a6e18432f1817';
+import { buildWeldedSilhouetteSvgString } from '../shared/silhouette-builder.js?v=r-452a6e18432f1817';
+import { formatObjScalePercent } from '../obj-scale.js?v=r-452a6e18432f1817';
+import { createHtmlEditor, extractDeclaredHtmlColors, SOURCE_ONLY_STATUS } from './logo/html-editor.js?v=r-452a6e18432f1817';
 import {
     DEFAULT_LOGO_PRESET_ID,
     LOGO_PRESETS,
     assessLogoPresetFit,
     buildLogoPresetMarkup,
     getLogoPreset
-} from './logo/logo-presets.js?v=r-09bfffa74eadf02c';
-import { createAutoWorkingImageFromSource } from '../raster-utils.js?v=r-09bfffa74eadf02c';
-import { canAttemptBambuLaunch } from '../bambu-bridge.js?v=r-09bfffa74eadf02c';
+} from './logo/logo-presets.js?v=r-452a6e18432f1817';
+import { createAutoWorkingImageFromSource } from '../raster-utils.js?v=r-452a6e18432f1817';
+import { canAttemptBambuLaunch } from '../bambu-bridge.js?v=r-452a6e18432f1817';
 import {
     buildTraceOptions,
     cycleTracePreset,
     estimateMeaningfulColorCount,
     getColorCountNoticeMessage,
     readTraceControls
-} from '../shared/trace-controls.js?v=r-09bfffa74eadf02c';
-import { setMakerWorkflow, updateMakerPreflight } from '../shared/maker-workflow.js?v=r-09bfffa74eadf02c';
+} from '../shared/trace-controls.js?v=r-452a6e18432f1817';
+import { setMakerWorkflow, updateMakerPreflight } from '../shared/maker-workflow.js?v=r-452a6e18432f1817';
 import {
     applyAmsPrintStylePreset,
     renderAmsPrintStyleChange,
     syncAmsPrintStyleControls,
     toggleFaceDownPrintStyle
-} from '../shared/ams-print-style.js?v=r-09bfffa74eadf02c';
-import { yieldToBrowser } from '../shared/bambu-send-progress.js?v=r-09bfffa74eadf02c';
-import { syncShared3dControls } from '../shared/ui-syncer.js?v=r-09bfffa74eadf02c';
+} from '../shared/ams-print-style.js?v=r-452a6e18432f1817';
+import { yieldToBrowser } from '../shared/bambu-send-progress.js?v=r-452a6e18432f1817';
+import { syncShared3dControls } from '../shared/ui-syncer.js?v=r-452a6e18432f1817';
 
 export function createLogoTabController({
     state,
@@ -211,6 +211,28 @@ export function createLogoTabController({
                 applyLogoPreset(preset.id, { render: true, immediate: true });
             });
             le.builderPresetGallery.append(button);
+        });
+        le.builderPresetGallery.addEventListener('keydown', (event) => {
+            const current = event.target.closest('[data-logo-preset]');
+            if (!current) return;
+            const buttons = [...le.builderPresetGallery.querySelectorAll('[data-logo-preset]')];
+            const index = buttons.indexOf(current);
+            const firstRowTop = buttons[0].getBoundingClientRect().top;
+            const columns = buttons.filter(button => Math.abs(button.getBoundingClientRect().top - firstRowTop) < 2).length;
+            const next = {
+                ArrowLeft: index - 1, ArrowRight: index + 1,
+                ArrowUp: index - columns, ArrowDown: index + columns,
+                Home: 0, End: buttons.length - 1
+            }[event.key];
+            if (next === undefined) return;
+            event.preventDefault();
+            if (buttons[next]) {
+                // Move among presets without rendering each 3D model. Enter
+                // or Space activates the focused native preset button.
+                current.tabIndex = -1;
+                buttons[next].tabIndex = 0;
+                buttons[next].focus();
+            }
         });
     }
 

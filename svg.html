@@ -10,13 +10,14 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
-    <script type="module" src="app-bootstrap.js?v=r-09bfffa74eadf02c"></script>
-    <script src="genesis-id.js?v=r-09bfffa74eadf02c" defer></script>
-    <link id="app-stylesheet" rel="stylesheet" href="style.css?v=r-09bfffa74eadf02c">
-    <link id="annotate-stylesheet" rel="stylesheet" href="annotate.css?v=r-09bfffa74eadf02c">
-    <link rel="stylesheet" href="genesis-id.css?v=r-09bfffa74eadf02c">
-    <link id="stage-stylesheet" rel="stylesheet" href="stage-theme.css?v=r-09bfffa74eadf02c">
-<script src="/site-chrome.js?v=r-09bfffa74eadf02c" defer></script>
+    <script type="module" src="app-bootstrap.js?v=r-452a6e18432f1817"></script>
+    <script src="genesis-id.js?v=r-452a6e18432f1817" defer></script>
+    <link id="app-stylesheet" rel="stylesheet" href="style.css?v=r-452a6e18432f1817">
+    <link id="annotate-stylesheet" rel="stylesheet" href="annotate.css?v=r-452a6e18432f1817">
+    <link rel="stylesheet" href="genesis-id.css?v=r-452a6e18432f1817">
+    <link id="stage-stylesheet" rel="stylesheet" href="stage-theme.css?v=r-452a6e18432f1817">
+    <link id="folio-stylesheet" rel="stylesheet" href="folio.css?v=r-452a6e18432f1817">
+<script src="/site-chrome.js?v=r-452a6e18432f1817" defer></script>
 
     <!-- SEO:start -->
     <title>Image to STL &amp; Layered 3D Converter | Genesis Image Tools</title>
@@ -38,11 +39,17 @@
     <!-- BRAND-ICONS:end -->
 </head>
 <body class="app-body antialiased app-shell-v2 immersive-stage">
-    <a class="stage-skip" href="#main-content">Skip to workspace</a>
+    <a class="stage-skip" href="#editor-workspace">Skip to workspace</a>
+    <div class="folio-book">
     <!-- HEADER:start -->
 <header class="stage-header">
     <a class="stage-brand" href="/" aria-label="Genesis Editor home"><img class="stage-brand-mark" src="/icon-192.png?v=brand-d405d5cd5fd11553" width="40" height="40" alt="" aria-hidden="true"><span>Genesis Editor<small>THE CREATIVE TOOLKIT</small></span></a>
-    <div class="workspace-topbar">
+    <button type="button" class="stage-tools-toggle" aria-controls="stage-tools-navigation" aria-expanded="false" data-stage-tools-toggle>
+        <span>Tools</span>
+        <span class="stage-tools-current" data-stage-tools-current></span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <div class="workspace-topbar" id="stage-tools-navigation">
         <div class="workspace-toolbar-group">
             <nav class="segmented-control-container" aria-label="Main navigation">
                 <div class="segmented-control">
@@ -62,7 +69,7 @@
 </header>
 <!-- HEADER:end -->
     <section id="tab-case-strip" class="tab-case-strip stage-intro" data-case="svg" aria-live="polite" aria-label="Current tool">
-        <div class="tab-case-strip-body"><span class="tab-case-strip-eyebrow" data-case-eyebrow>Image to Bambu 3MF</span><h1 class="tab-case-strip-title" data-case-title>Make an AMS color print</h1><p class="tab-case-strip-desc" data-case-desc>Separate image colors, reduce filament swaps, and export an AMS-ready Bambu project.</p></div>
+        <div class="tab-case-strip-body"><span class="tab-case-strip-eyebrow" data-case-chapter>Chapter 01</span><h1 class="tab-case-strip-title" data-case-title tabindex="-1">Bambu 3D</h1><p class="tab-case-strip-desc" data-case-desc>Turn an image into printable color layers for Bambu Studio.</p></div>
         <span class="stage-privacy">Local conversion<br>No sign-in required</span><span class="tab-case-strip-badge" data-case-badge>Bambu 3D</span>
     </section>
 
@@ -86,7 +93,7 @@
 
                 <!-- 1. Load Image -->
                 <div id="sidebar-import-section" class="sidebar-accordion" data-case-section="import-image">
-                    <button class="sidebar-accordion-header expanded" onclick="toggleSidebarAccordion(this, 'sidebar-import-content')">
+                    <button class="sidebar-accordion-header expanded" type="button" aria-expanded="true" aria-controls="sidebar-import-content" onclick="toggleSidebarAccordion(this, 'sidebar-import-content')">
                         <span class="sidebar-accordion-label">
                             <svg class="sidebar-accordion-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
@@ -100,8 +107,15 @@
                     <div id="sidebar-import-content" class="sidebar-accordion-body">
                         <div class="sidebar-accordion-body-inner">
                         <div class="p-4 bg-gray-800 rounded-lg border border-dashed border-gray-600 text-center">
+                            <div class="folio-image-intake">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <rect x="3" y="3" width="18" height="18" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6M15 8h.01"/>
+                                </svg>
+                                <p>Drag and drop an image here</p>
+                            </div>
                             <button id="import-btn" class="w-full btn-primary font-semibold py-2 px-4 rounded-md mb-2">
                                 <span id="import-btn-label">Import From Device</span>
+                                <span class="folio-replace-image-label">Replace image</span>
                             </button>
                             <input type="file" id="file-input" accept="image/*,.heic,.heif,.hif" class="hidden">
                             <input type="file" id="bulk-folder-input" class="hidden" webkitdirectory directory multiple accept="image/*,.png,.jpg,.jpeg,.jfif,.webp,.gif,.bmp,.avif,.svg,.ico,.tif,.tiff">
@@ -109,8 +123,8 @@
                             <div id="import-url-shell" data-case-section="import-url">
                                 <p id="import-url-divider" class="text-xs text-gray-500 my-2">OR</p>
                                 <div class="flex">
-                                    <input type="text" id="url-input" placeholder="Paste image URL" class="flex-grow text-sm p-2 border bg-gray-900 border-gray-600 rounded-l-md outline-none text-white">
-                                    <button id="load-url-btn" class="bg-gray-600 text-gray-200 font-semibold px-3 rounded-r-md border border-l-0 border-gray-600 hover:bg-gray-500">Load</button>
+                                    <input type="text" id="url-input" inputmode="url" aria-label="Image URL" placeholder="Paste image URL" class="flex-grow text-sm p-2 border bg-gray-900 border-gray-600 rounded-l-md outline-none text-white">
+                                    <button type="button" id="load-url-btn" class="bg-gray-600 text-gray-200 font-semibold px-3 rounded-r-md border border-l-0 border-gray-600 hover:bg-gray-500">Load</button>
                                 </div>
                             </div>
                             <div id="resolution-notice" class="text-xs text-amber-400 mt-3 text-left hidden"></div>
@@ -121,27 +135,30 @@
 
                 <!-- 2. Adjust Conversion -->
                 <div id="sidebar-adjust-section" class="sidebar-accordion" data-case-section="adjust">
-                    <div class="sidebar-accordion-header expanded" role="button" tabindex="0" onclick="toggleSidebarAccordion(this, 'sidebar-adjust-content')" onkeydown="if(event.key==='Enter'||event.key===' ')toggleSidebarAccordion(this,'sidebar-adjust-content')">
-                        <span class="sidebar-accordion-label">
-                            <svg class="sidebar-accordion-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M12 20h9M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/>
-                            </svg>
-                            <h2 class="sidebar-accordion-title">Conversion &amp; print settings</h2>
-                        </span>
-                        <div class="flex items-center gap-2">
-                            <button id="reset-btn" class="hidden text-xs font-semibold text-blue-400 hover:text-blue-300" onclick="event.stopPropagation()">Reset to Initial</button>
-                            <button id="logo-reset-btn" class="hidden text-xs font-semibold text-blue-400 hover:text-blue-300" onclick="event.stopPropagation()">Reset to Initial</button>
-                            <svg class="sidebar-accordion-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M19 9l-7 7-7-7"/>
-                            </svg>
-                        </div>
+                    <div class="folio-settings-heading">
+                        <h2>
+                            <button id="folio-print-settings-toggle" class="sidebar-accordion-header expanded" type="button"
+                                aria-expanded="true" aria-controls="sidebar-adjust-content" onclick="toggleSidebarAccordion(this, 'sidebar-adjust-content')">
+                                <span class="sidebar-accordion-label">
+                                    <svg class="sidebar-accordion-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M12 20h9M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/>
+                                    </svg>
+                                    <span class="sidebar-accordion-title">Conversion &amp; print settings</span>
+                                </span>
+                                <svg class="sidebar-accordion-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M19 9l-7 7-7-7"/>
+                                </svg>
+                            </button>
+                        </h2>
+                        <button id="reset-btn" type="button" class="hidden text-xs font-semibold text-blue-400 hover:text-blue-300">Reset to Initial</button>
+                        <button id="logo-reset-btn" type="button" class="hidden text-xs font-semibold text-blue-400 hover:text-blue-300">Reset to Initial</button>
                     </div>
                     <div id="sidebar-adjust-content" class="sidebar-accordion-body">
                         <div class="sidebar-accordion-body-inner">
 
                         <div id="svg-sidebar-controls" class="sidebar-sub-sections" data-case-section="adjust-svg">
                             <div class="sidebar-sub-accordion">
-                                <button class="sidebar-sub-header" aria-expanded="false" onclick="toggleSidebarAccordion(this, 'color-controls-body')">
+                                <button class="sidebar-sub-header" type="button" aria-expanded="false" aria-controls="color-controls-body" onclick="toggleSidebarAccordion(this, 'color-controls-body')">
                                     <span class="sidebar-sub-label">
                                         <svg class="sidebar-sub-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                             <circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 010 20"/>
@@ -153,7 +170,7 @@
                                         <path d="M19 9l-7 7-7-7"/>
                                     </svg>
                                 </button>
-                                <div id="color-controls-body" class="sidebar-sub-body" style="max-height: 0;">
+                                <div id="color-controls-body" class="sidebar-sub-body" style="max-height: 0;" inert>
                                     <div class="sidebar-sub-body-inner">
                                     <fieldset id="color-controls">
                                         <div id="color-count-notice" class="text-xs text-amber-300 mb-3 hidden"></div>
@@ -188,7 +205,7 @@
                             </div>
 
                             <div class="sidebar-sub-accordion">
-                                <button class="sidebar-sub-header" aria-expanded="false" onclick="toggleSidebarAccordion(this, 'path-controls-body')">
+                                <button class="sidebar-sub-header" type="button" aria-expanded="false" aria-controls="path-controls-body" onclick="toggleSidebarAccordion(this, 'path-controls-body')">
                                     <span class="sidebar-sub-label">
                                         <svg class="sidebar-sub-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                             <path d="M3 3c0 0 4 0 7 3s3 7 3 7 0-4 3-7 7-3 7-3"/>
@@ -199,7 +216,7 @@
                                         <path d="M19 9l-7 7-7-7"/>
                                     </svg>
                                 </button>
-                                <div id="path-controls-body" class="sidebar-sub-body" style="max-height: 0;">
+                                <div id="path-controls-body" class="sidebar-sub-body" style="max-height: 0;" inert>
                                     <div class="sidebar-sub-body-inner">
                                     <fieldset id="path-controls">
                                         <div>
@@ -245,7 +262,7 @@
 
                         <div id="logo-sidebar-controls" class="sidebar-sub-sections hidden" data-case-section="adjust-logo">
                             <div class="sidebar-sub-accordion">
-                                <button class="sidebar-sub-header" aria-expanded="false" onclick="toggleSidebarAccordion(this, 'logo-color-controls-body')">
+                                <button class="sidebar-sub-header" type="button" aria-expanded="false" aria-controls="logo-color-controls-body" onclick="toggleSidebarAccordion(this, 'logo-color-controls-body')">
                                     <span class="sidebar-sub-label">
                                         <svg class="sidebar-sub-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                             <circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 010 20"/>
@@ -257,7 +274,7 @@
                                         <path d="M19 9l-7 7-7-7"/>
                                     </svg>
                                 </button>
-                                <div id="logo-color-controls-body" class="sidebar-sub-body" style="max-height: 0;">
+                                <div id="logo-color-controls-body" class="sidebar-sub-body" style="max-height: 0;" inert>
                                     <div class="sidebar-sub-body-inner">
                                     <fieldset id="logo-color-controls">
                                         <div id="logo-color-count-notice" class="text-xs text-amber-300 mb-3 hidden"></div>
@@ -295,7 +312,7 @@
                             </div>
 
                             <div class="sidebar-sub-accordion">
-                                <button class="sidebar-sub-header" aria-expanded="false" onclick="toggleSidebarAccordion(this, 'logo-path-controls-body')">
+                                <button class="sidebar-sub-header" type="button" aria-expanded="false" aria-controls="logo-path-controls-body" onclick="toggleSidebarAccordion(this, 'logo-path-controls-body')">
                                     <span class="sidebar-sub-label">
                                         <svg class="sidebar-sub-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                             <path d="M3 3c0 0 4 0 7 3s3 7 3 7 0-4 3-7 7-3 7-3"/>
@@ -306,7 +323,7 @@
                                         <path d="M19 9l-7 7-7-7"/>
                                     </svg>
                                 </button>
-                                <div id="logo-path-controls-body" class="sidebar-sub-body" style="max-height: 0;">
+                                <div id="logo-path-controls-body" class="sidebar-sub-body" style="max-height: 0;" inert>
                                     <div class="sidebar-sub-body-inner">
                                     <fieldset id="logo-path-controls">
                                         <div>
@@ -353,7 +370,7 @@
                 <!-- 3. Unified OBJ Settings -->
                 <div id="shared-obj-controls" class="sidebar-sub-sections" data-case-section="adjust-3d">
                             <div class="sidebar-sub-accordion">
-                                <button class="sidebar-sub-header expanded" onclick="toggleSidebarAccordion(this, 'obj-controls-body')">
+                                <button class="sidebar-sub-header expanded" type="button" aria-expanded="true" aria-controls="obj-controls-body" onclick="toggleSidebarAccordion(this, 'obj-controls-body')">
                                     <span class="sidebar-sub-label">
                                         <svg class="sidebar-sub-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                             <path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/>
@@ -547,11 +564,6 @@
             </div>
 
             <footer id="sidebar-primary-footer" class="p-6 border-t border-gray-700" data-case-section="footer">
-                <div id="svg-sidebar-actions" class="space-y-3" data-case-section="footer-svg">
-                    <button id="generate-preview-btn" class="w-full btn-primary font-bold py-3 px-4 rounded-lg text-lg disabled:bg-gray-600 disabled:cursor-not-allowed" disabled>
-                        Update 3D Model
-                    </button>
-                </div>
                 <div id="logo-sidebar-actions" class="space-y-3 hidden" data-case-section="footer-logo">
                     <button id="logo-generate-preview-btn" class="w-full btn-primary font-bold py-3 px-4 rounded-lg text-lg disabled:bg-gray-600 disabled:cursor-not-allowed" disabled>
                         Update 3D Model
@@ -562,8 +574,12 @@
         </div>
 
         <!-- Workspace -->
-        <main class="workspace app-workspace relative flex-grow p-0 flex flex-col overflow-hidden">
-            <section id="workspace-source-controls" class="workspace-source-controls" data-case-section="import-image" aria-label="Choose or replace your source"></section>
+        <main id="editor-workspace" class="workspace app-workspace relative flex-grow p-0 flex flex-col overflow-hidden" tabindex="-1">
+            <section id="workspace-source-controls" class="workspace-source-controls" data-case-section="import-image" aria-label="Choose or replace your source">
+                <div class="codex-foundry-plate"><span>Example print</span></div>
+            </section>
+            <p id="status-text" class="workspace-status" role="status" aria-atomic="true"></p>
+            <p id="workspace-drop-notice" class="workspace-drop-notice" role="status" aria-atomic="true"></p>
             <div id="welcome-screen" class="h-full flex flex-col items-center justify-center text-center p-8">
                 <div id="workspace-dropzone" class="workspace-dropzone" onclick="document.getElementById('file-input').click()">
                     <div class="workspace-dropzone-inner">
@@ -581,7 +597,6 @@
                         </button>
                     </div>
                 </div>
-                <div id="status-text" class="mt-4 text-sm font-medium text-gray-400"></div>
             </div>
 
             <div id="main-content" class="hidden h-full min-h-0 flex flex-col">
@@ -630,7 +645,7 @@
                     <div id="tab-annotate-slot"></div>
                 </div><!-- Close output-section -->
 
-                <section id="workspace-model-controls" class="workspace-model-controls" data-case-section="adjust" aria-label="Conversion and print settings"></section>
+                <section id="workspace-model-controls" class="workspace-model-controls" data-case-section="adjust" aria-label="Conversion and print settings" tabindex="-1"></section>
 
                 <div id="footer-svg-slot"></div>
                 <div id="footer-logo-slot"></div>
@@ -638,9 +653,15 @@
                 <div id="footer-bulk-slot"></div>
                 <div id="footer-pdf-slot"></div>
                 <div id="footer-annotate-slot"></div>
+
+                <nav class="folio-pagination" aria-label="Chapter navigation">
+                    <a href="/#tools">← Contents</a>
+                    <a href="/logo" data-next-chapter="logo"><span data-next-chapter-label>Next · Logo</span><span aria-hidden="true">→</span></a>
+                </nav>
             </div><!-- Close main-content -->
         </main>
     </div>
+    </div><!-- Close folio-book -->
 
     <!-- FOOTER:start -->
 <footer class="brand-footer" aria-label="Genesis Frameworks company information">
@@ -699,16 +720,14 @@
             const isExpanded = btn.classList.contains('expanded');
             btn.setAttribute('aria-expanded', String(!isExpanded));
             if (isExpanded) {
+                if (content.contains(document.activeElement)) btn.focus({ preventScroll: true });
                 btn.classList.remove('expanded');
-                content.style.maxHeight = content.scrollHeight + 'px';
-                requestAnimationFrame(() => { content.style.maxHeight = '0'; });
+                content.inert = true;
+                content.style.maxHeight = '0';
             } else {
                 btn.classList.add('expanded');
-                content.style.maxHeight = content.scrollHeight + 'px';
-                content.addEventListener('transitionend', function handler() {
-                    content.style.maxHeight = 'none';
-                    content.removeEventListener('transitionend', handler);
-                });
+                content.inert = false;
+                content.style.maxHeight = 'none';
             }
         }
 

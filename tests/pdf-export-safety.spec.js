@@ -4,7 +4,7 @@ const { PDFDict, PDFDocument, PDFName, PDFRawStream } = require('pdf-lib');
 
 async function openPdfConverter(page) {
     await page.goto('/pdf');
-    await expect(page.getByRole('heading', { name: 'PDF Converter' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'PDF', exact: true })).toBeVisible();
 }
 
 async function buildTwoPagePdf() {

@@ -155,6 +155,43 @@ test('quick logo builder updates the HTML source and completes 3D preflight', as
     await expect(page.locator('#logo-maker-workflow')).toHaveAttribute('data-stage', 'export');
 });
 
+test('320px Logo shows the source first and keeps all presets keyboard reachable', async ({ page }) => {
+    await page.setViewportSize({width:320,height:720});
+    await page.goto('/logo');
+    const gallery = page.getByRole('listbox', {name:'Printable logo presets'});
+    const presets = gallery.getByRole('option');
+    await expect(presets).toHaveCount(10);
+    const first = await presets.first().boundingBox();
+    const second = await presets.nth(1).boundingBox();
+    const preview = await page.locator('#logo-svg-source-mirror').boundingBox();
+    expect(first.y).toBe(second.y);
+    expect(second.x).toBeGreaterThan(first.x);
+    expect(preview.y).toBeLessThan(first.y);
+    await presets.first().focus();
+    await page.keyboard.press('End');
+    await expect(presets.last()).toBeFocused();
+    await expect(presets.first()).toHaveAttribute('aria-selected','true');
+    await page.keyboard.press('Enter');
+    await expect(presets.last()).toHaveAttribute('aria-selected','true');
+    await expect(page.locator('#logo-html-status')).toHaveText('Ready', { timeout: 20_000 });
+    await page.locator('#logo-advanced-editor > summary').click();
+    const layout = await page.locator('#logo-html-font-search').boundingBox();
+    expect(layout.x + layout.width).toBeLessThanOrEqual(320);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('short desktop screens show both the logo preview title and Update 3D without scrolling', async ({ page }) => {
+    for (const viewport of [{width:1280,height:650},{width:1920,height:800}]) {
+        await page.setViewportSize(viewport);
+        await page.goto('/logo');
+        await expect(page.locator('#logo-html-status')).toHaveText(/Preview only/);
+        const submit = page.getByRole('button', {name:'Update 3D', exact: true});
+        await expect(page.getByRole('heading',{name:'Source preview',exact:true})).toBeInViewport({ratio:1});
+        await expect(submit).toBeInViewport({ratio:1});
+        expect(await page.evaluate(() => scrollY)).toBe(0);
+    }
+});
+
 test('all ten printable logo presets render cleanly in the logo workflow', async ({ page }) => {
     test.setTimeout(180_000);
     await openLogoTab(page);

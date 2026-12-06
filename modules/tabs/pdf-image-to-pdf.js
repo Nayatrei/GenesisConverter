@@ -12,7 +12,7 @@ const PAGE_SIZES = Object.freeze({
 
 async function getPdfLib() {
     if (!pdfLibPromise) {
-        pdfLibPromise = import('../../vendor/pdf-lib/pdf-lib.esm.min.js?v=r-09bfffa74eadf02c');
+        pdfLibPromise = import('../../vendor/pdf-lib/pdf-lib.esm.min.js?v=r-452a6e18432f1817');
     }
     return pdfLibPromise;
 }
@@ -62,22 +62,13 @@ export function createImageToPdfController({
             event.preventDefault();
             pdfElements.imagePdfInput?.click();
         });
-        if (pdfElements.imagePdfEmpty !== pdfElements.imagePdfDropzone) {
-            listen(pdfElements.imagePdfEmpty, 'click', () => {
-                pdfElements.imagePdfInput?.click();
-            });
-            listen(pdfElements.imagePdfEmpty, 'keydown', (event) => {
-                if (event.key !== 'Enter' && event.key !== ' ') return;
-                event.preventDefault();
-                pdfElements.imagePdfInput?.click();
-            });
-        }
         listen(pdfElements.imagePdfInput, 'change', async (event) => {
             await addFiles(event.target?.files);
             if (event.target) event.target.value = '';
         });
         listen(pdfElements.imagePdfDropzone, 'dragover', (event) => {
             event.preventDefault();
+            event.stopPropagation();
             pdfElements.imagePdfDropzone?.classList.add('drag-over');
         });
         listen(pdfElements.imagePdfDropzone, 'dragleave', () => {
@@ -85,6 +76,7 @@ export function createImageToPdfController({
         });
         listen(pdfElements.imagePdfDropzone, 'drop', async (event) => {
             event.preventDefault();
+            event.stopPropagation();
             pdfElements.imagePdfDropzone?.classList.remove('drag-over');
             await addFiles(event.dataTransfer?.files);
         });
@@ -169,7 +161,7 @@ export function createImageToPdfController({
     // step (preview, rotate, embedPng) runs the ordinary PNG path. The decoder
     // module — and the WebAssembly build behind it — loads only when this runs.
     async function decodeHeicItem(item) {
-        const { decodeHeicToBlob } = await import('../shared/heic.js?v=r-09bfffa74eadf02c');
+        const { decodeHeicToBlob } = await import('../shared/heic.js?v=r-452a6e18432f1817');
         const pngBlob = await decodeHeicToBlob(item.file, 'image/png');
         if (isDisposed || !getImageState().items.includes(item)) return;
         const stem = String(item.name || 'image').replace(/\.[^/.]+$/, '') || 'image';
@@ -250,6 +242,8 @@ export function createImageToPdfController({
             && !imageState.isExporting;
 
         setText(pdfElements.imagePdfFileCount, String(items.length));
+        setText(pdfElements.imagePdfImportLabel, hasItems ? 'Add more images' : 'Choose image files');
+        pdfElements.imageSidebarMode?.toggleAttribute('data-has-files', hasItems);
         setText(pdfElements.imagePdfCount, String(items.length));
         setText(
             pdfElements.imagePdfCount?.nextElementSibling,

@@ -1,4 +1,4 @@
-import { createZipFile } from '../export3d.js?v=r-09bfffa74eadf02c';
+import { createZipFile } from '../export3d.js?v=r-452a6e18432f1817';
 import {
     canvasToBlobAsync,
     estimateSizeBytes,
@@ -16,7 +16,7 @@ import {
     loadImageElementFromFile,
     sanitizeFileComponent,
     supportsAlphaForFormat
-} from '../raster-utils.js?v=r-09bfffa74eadf02c';
+} from '../raster-utils.js?v=r-452a6e18432f1817';
 import {
     ADJUSTMENT_KEYS,
     ADJUSTMENT_RANGES,
@@ -28,7 +28,7 @@ import {
     isNeutralAdjustments,
     matchFilterPreset,
     normalizeAdjustments
-} from '../shared/image-adjust.js?v=r-09bfffa74eadf02c';
+} from '../shared/image-adjust.js?v=r-452a6e18432f1817';
 
 // ── Export formats ─────────────────────────────────────────────────────────
 // WEBP is wrapped locally rather than pushed into raster-utils.js, matching the
@@ -127,7 +127,7 @@ let heicModulePromise = null;
 function loadHeicModule() {
     if (!heicModulePromise) {
         // A failed load clears the cache so a later batch can retry.
-        heicModulePromise = import('../shared/heic.js?v=r-09bfffa74eadf02c')
+        heicModulePromise = import('../shared/heic.js?v=r-452a6e18432f1817')
             .catch((error) => {
                 heicModulePromise = null;
                 throw error;
@@ -843,7 +843,9 @@ export function createBulkTabController({
     function syncResizeModeUI() {
         if (elements.bulkResizeModeTabs) {
             elements.bulkResizeModeTabs.forEach((tab) => {
-                tab.classList.toggle('active', tab.dataset.mode === state.bulk.resizeMode);
+                const active = tab.dataset.mode === state.bulk.resizeMode;
+                tab.classList.toggle('active', active);
+                tab.setAttribute('aria-pressed', String(active));
             });
         }
         if (elements.bulkResizePanels) {
@@ -1037,6 +1039,12 @@ export function createBulkTabController({
     // ── Main refresh ────────────────────────────────────────────────────────
 
     function updatePreview() {
+        const panel = dom('tab-bulk');
+        const fileCount = state.bulk.files.length;
+        panel?.toggleAttribute('data-has-files', fileCount > 0);
+        panel?.toggleAttribute('data-has-folder', Boolean(state.bulk.folderName));
+        const outputCount = dom('bulk-export-count');
+        if (outputCount) outputCount.textContent = `${fileCount} image${fileCount === 1 ? '' : 's'} in this ZIP`;
         const preserveAlpha = resolveBulkPreserveAlpha(state.bulk.exportFormat, state.bulk.preserveAlpha);
         const exportNames = buildBulkExportFileNames(state.bulk.files);
         const previewItems = state.bulk.files.map((entry, index) => {
@@ -1068,7 +1076,9 @@ export function createBulkTabController({
                 : `${state.bulk.exportScale}%`;
         }
         elements.bulkFormatTabs.forEach((tab) => {
-            tab.classList.toggle('active', tab.dataset.format === state.bulk.exportFormat);
+            const active = tab.dataset.format === state.bulk.exportFormat;
+            tab.classList.toggle('active', active);
+            tab.setAttribute('aria-pressed', String(active));
         });
         if (elements.bulkPreserveAlphaCheckbox) elements.bulkPreserveAlphaCheckbox.checked = state.bulk.preserveAlpha;
         if (elements.bulkFolderName) elements.bulkFolderName.textContent = state.bulk.folderName || '—';

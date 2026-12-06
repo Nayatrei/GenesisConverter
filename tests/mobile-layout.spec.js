@@ -1,3 +1,4 @@
+const path = require('node:path');
 const { test, expect } = require('@playwright/test');
 
 const MOBILE_SIZES = [
@@ -87,8 +88,13 @@ test('every workflow finishes before the brand footer on mobile', async ({ page 
     ];
 
     for (const workflow of workflows) {
+        await page.locator('[data-stage-tools-toggle]').click();
         await page.locator(`.segmented-control-tab[data-tab="${workflow.tab}"]`).click();
         await expect(page.locator(`.segmented-control-tab[data-tab="${workflow.tab}"]`)).toHaveClass(/active/);
+        if (workflow.tab === 'raster') {
+            await page.locator('#file-input').setInputFiles(path.resolve(__dirname, '..', 'genesis-logo.png'));
+            await expect(page.locator(workflow.footer)).toBeVisible();
+        }
 
         const layout = await readLayout(page, workflow.footer);
         expect(layout.documentWidth, `${workflow.tab} horizontal overflow`).toBeLessThanOrEqual(layout.clientWidth + 1);
@@ -107,9 +113,25 @@ test('mobile source and conversion settings are directly reachable without a she
     await expect(page.locator('#mobile-controls-toggle, #app-sidebar, #mobile-sidebar-backdrop')).toHaveCount(0);
     await expect(page.locator('main #import-btn')).toBeVisible();
     await expect(page.locator('main #sidebar-adjust-section')).toBeVisible();
-    await expect(page.locator('main #generate-preview-btn')).toBeVisible();
-    await page.locator('main #sidebar-adjust-section').scrollIntoViewIfNeeded();
-    await page.getByRole('button', { name: /^AMS Colors$/i }).click();
+    await expect(page.locator('main #generate-preview-btn')).toBeHidden();
+    const toggle = page.getByRole('button', { name: 'Conversion & print settings' });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    const shortcut = page.getByRole('link', { name: /^Print settings$/i });
+    await shortcut.focus();
+    await page.keyboard.press('Enter');
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(toggle).toBeInViewport();
+    const colors = page.getByRole('button', { name: /^AMS Colors$/i });
+    await colors.focus();
+    await page.keyboard.press('Tab');
+    expect(await page.locator('#color-controls-body').evaluate(el => el.contains(document.activeElement))).toBe(false);
+    await colors.focus();
+    await page.keyboard.press('Space');
+    await expect(colors).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#trace-preset-btn')).toBeFocused();
     await expect(page.locator('main #output-colors')).toBeVisible();
     expect(await page.locator('body').evaluate(node => getComputedStyle(node).overflowY)).not.toBe('hidden');
 });
