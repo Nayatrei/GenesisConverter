@@ -47,6 +47,7 @@ test('numeric controls report overflow before rendering an unreadable logo', asy
     await page.goto('/3d-obj');
     await page.locator('.segmented-control-tab[data-tab="logo"]').click();
 
+    await page.getByText('Printable presets', { exact: true }).click();
     await page.locator('[data-logo-preset="address-plate"]').click();
     await expect(page.locator('#logo-builder-fit-status')).toHaveClass(/is-ready/);
 
