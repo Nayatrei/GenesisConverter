@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { openStudioTool } = require('./helpers/maker-studio');
 
 function buildNoisyShapeSvg() {
     return `
@@ -215,6 +216,8 @@ test('logo image mode controls retrace with direct helpers', async ({ page }) =>
 
     await uploadSingleSource(page, buildNoisyShapeSvg(), 'logo-source.svg');
 
+    await openStudioTool(page, 'logo', 'Colors');
+    await page.locator('button[aria-controls="logo-color-controls-body"]').click();
     await expect(page.locator('#logo-image-color-controls')).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('#logo-html-color-summary')).toBeHidden();
 
