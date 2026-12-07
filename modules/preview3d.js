@@ -1,21 +1,21 @@
-import { OBJ_ZOOM_MIN, OBJ_ZOOM_MAX, BED_PRESETS } from './config.js?v=r-452a6e18432f1817';
+import { OBJ_ZOOM_MIN, OBJ_ZOOM_MAX, BED_PRESETS } from './config.js?v=r-fe78dd4d8d928fe1';
 import {
     fitObjScalePlanToGeometryBounds,
     formatObjScalePercent
-} from './obj-scale.js?v=r-452a6e18432f1817';
+} from './obj-scale.js?v=r-fe78dd4d8d928fe1';
 import {
     buildObjGeometryBundle,
     buildObjModelPlan,
     retargetObjModelPlanPrintStyle,
     updateObjModelPlanLayerHeights
-} from './obj-model-plan.js?v=r-452a6e18432f1817';
-import { resolveMergedLayerGroups } from './shared/trace-utils.js?v=r-452a6e18432f1817';
-import { getGeometryBundleBounds } from './shared/print-validation.js?v=r-452a6e18432f1817';
-import { updateMagnetPocketStatus } from './shared/magnet-pocket-controls.js?v=r-452a6e18432f1817';
+} from './obj-model-plan.js?v=r-fe78dd4d8d928fe1';
+import { resolveMergedLayerGroups } from './shared/trace-utils.js?v=r-fe78dd4d8d928fe1';
+import { getGeometryBundleBounds } from './shared/print-validation.js?v=r-fe78dd4d8d928fe1';
+import { updateMagnetPocketStatus } from './shared/magnet-pocket-controls.js?v=r-fe78dd4d8d928fe1';
 import {
     createObjGeometrySnapshot,
     objGeometrySnapshotsMatch
-} from './shared/obj-geometry-snapshot.js?v=r-452a6e18432f1817';
+} from './shared/obj-geometry-snapshot.js?v=r-fe78dd4d8d928fe1';
 
 const BED_CONTACT_EPSILON = 0.005;
 const BED_FIT_TOLERANCE_MM = 0.05;
@@ -44,7 +44,7 @@ function createModelFrame({ THREERef, footprintWidth, footprintDepth, modelHeigh
     const radius = Math.max(2, Math.hypot(footprintWidth, footprintDepth, modelHeight) / 2);
     const halfVerticalFov = camera.fov * Math.PI / 360;
     const halfFov = Math.atan(Math.tan(halfVerticalFov) * Math.min(1, camera.aspect));
-    const distance = 1.14 * radius / Math.sin(halfFov);
+    const distance = 1.04 * radius / Math.sin(halfFov);
     const center = BED_CONTACT_EPSILON + modelHeight * 0.35;
     return {
         target: new THREERef.Vector3(0, -distance * 0.42, center + distance * 0.91),
@@ -154,6 +154,10 @@ export function createObjPreview({
         state.objPreview.group = group;
 
         bindObjPreviewInteractions();
+        if (typeof ResizeObserver === 'function' && view.objPreviewCanvas.parentElement) {
+            const observer = new ResizeObserver(resize);
+            observer.observe(view.objPreviewCanvas.parentElement);
+        }
         resize();
         return true;
     }
@@ -278,8 +282,9 @@ export function createObjPreview({
         if (!preview.renderer || !preview.camera || !view.objPreviewCanvas) return;
         const container = view.objPreviewCanvas.parentElement;
         if (!container) return;
-        const width = container.clientWidth || 1;
-        const height = container.clientHeight || 1;
+        const width = container.clientWidth;
+        const height = container.clientHeight;
+        if (!width || !height) return;
         preview.renderer.setSize(width, height, false);
         preview.camera.aspect = width / height;
         preview.camera.updateProjectionMatrix();

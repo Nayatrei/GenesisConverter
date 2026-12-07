@@ -1,5 +1,6 @@
 const path = require('path');
 const { test, expect } = require('@playwright/test');
+const { openStudioTool } = require('./helpers/maker-studio');
 
 function setRangeValue(locator, value) {
     return locator.evaluate((input, nextValue) => {
@@ -170,6 +171,7 @@ test('test image completes raised generation and reaches the Bambu handoff', asy
     );
     expect(printWidth).toBeLessThanOrEqual(246);
 
+    await openStudioTool(page, 'svg', 'Export');
     await page.locator('#svg-bambu-open-btn').click();
     await expect(page.locator('#svg-bambu-progress')).toBeVisible();
     await expect(page.locator('#svg-bambu-open-btn')).toHaveAttribute('aria-busy', 'true');
@@ -252,6 +254,7 @@ test('test image completes face-down generation and reaches the Bambu handoff', 
             });
         }, { capture: true, once: true });
     });
+    await openStudioTool(page, 'svg', 'Export');
     await page.locator('#svg-bambu-open-btn').click();
     await expect(page.locator('#svg-bambu-progress')).toBeVisible();
     await expect(page.locator('#svg-bambu-open-btn')).toHaveAttribute('aria-busy', 'true');

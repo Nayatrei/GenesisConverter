@@ -1,6 +1,6 @@
-import { formatObjScalePercent } from '../obj-scale.js?v=r-452a6e18432f1817';
-import { syncAmsPrintStyleControls } from './ams-print-style.js?v=r-452a6e18432f1817';
-import { syncMagnetPocketControls } from './magnet-pocket-controls.js?v=r-452a6e18432f1817';
+import { formatObjScalePercent } from '../obj-scale.js?v=r-fe78dd4d8d928fe1';
+import { syncAmsPrintStyleControls } from './ams-print-style.js?v=r-fe78dd4d8d928fe1';
+import { syncMagnetPocketControls } from './magnet-pocket-controls.js?v=r-fe78dd4d8d928fe1';
 
 /**
  * The 3D sidebar (#obj-scale, #obj-thickness, #obj-bed, the magnet panel, …) is

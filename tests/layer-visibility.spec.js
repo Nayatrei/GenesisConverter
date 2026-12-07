@@ -50,6 +50,7 @@ test('background detector requires broad edge contact', async ({ page }) => {
 test('detected background can be hidden and restored from the layer stack', async ({ page }) => {
     await page.goto('/3d-obj');
     await uploadSource(page, buildBackgroundFixture());
+    await page.locator('#tab-svg .maker-studio-rail').getByRole('button', { name: 'Colors', exact: true }).click();
 
     const action = page.locator('#background-layer-toggle');
     await expect(action).toBeVisible();

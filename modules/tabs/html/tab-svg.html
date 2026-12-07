@@ -191,16 +191,15 @@
 
                                 <!-- Existing layer visibility, palette, and merging tools. -->
                                 <div class="output-card slicer-layer-editor-card">
-                            <div class="output-card-header collapsible-trigger" id="layers-toggle">
-                                <h4 class="output-card-title">
+                            <button type="button" class="output-card-header collapsible-trigger" id="layers-toggle" aria-expanded="false" aria-controls="layers-section">
+                                <span class="output-card-title">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
                                     </svg>
                                     Edit layers &amp; merging
-                                </h4>
-                                <span class="text-xs text-gray-400">Open layer controls</span>
-                            </div>
-                            <div id="layers-section" class="collapsible-section collapsed">
+                                </span>
+                            </button>
+                            <div id="layers-section" class="collapsible-section collapsed" inert>
                                 <div class="output-grid two-col" style="margin-bottom: 0;">
                                     <div class="output-card-content">
                                         <h5 class="text-xs font-semibold text-gray-400 mb-2">Available Layers</h5>

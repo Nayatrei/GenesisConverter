@@ -46,19 +46,30 @@ async function expectRenderedImage(locator) {
     }).toBe(true);
 }
 
+async function openTool(page, tab, name, disclosure) {
+    const tool = page.locator(`#tab-${tab} .maker-studio-rail`).getByRole('button', { name, exact: true });
+    if (await tool.getAttribute('aria-expanded') !== 'true') await tool.click();
+    if (!disclosure) return;
+    const accordion = page.locator(`button[aria-controls="${disclosure}"]`);
+    if (await accordion.getAttribute('aria-expanded') !== 'true') await accordion.click();
+}
+
 // Activation paints the default preset's preview and stops there — the trace
 // and the 3D model only run once the user asks for them.
 async function openLogoTab(page) {
     await page.goto('/3d-obj');
     await page.locator('.segmented-control-tab[data-tab="logo"]').click();
     await expect(page.locator('#tab-logo')).toBeVisible();
-    await expect(page.locator('#logo-sidebar-controls')).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Logo tools', exact: true })).toBeVisible();
     await expect(page.locator('#svg-sidebar-controls')).toBeHidden();
     await expect(page.locator('#logo-html-status')).toHaveText(/Preview only/, { timeout: 30_000 });
     await expect(page.locator('#logo-maker-workflow')).toHaveAttribute('data-stage', 'source');
 }
 
 async function renderPreset(page, preset) {
+    await openTool(page, 'logo', 'Type');
+    const disclosure = page.locator('.maker-studio-presets');
+    if (await disclosure.getAttribute('open') === null) await disclosure.locator('summary').click();
     const button = page.locator(`#logo-preset-gallery [data-logo-preset="${preset.id}"]`);
     await button.click();
     await expect(button).toHaveClass(/active/);
@@ -90,11 +101,13 @@ test('logo sidebar controls stay isolated from SVG controls', async ({ page }) =
     await page.locator('#logo-html-render-btn').click();
     await expect(page.locator('#logo-bambu-open-btn')).toBeEnabled({ timeout: 30_000 });
 
+    await openTool(page, 'logo', 'Print');
     await expect(page.locator('#sidebar-adjust-section #obj-scale')).toBeVisible();
     await expect(page.locator('#sidebar-adjust-section #obj-thickness')).toBeVisible();
     await expect(page.locator('#sidebar-adjust-section #obj-bed')).toBeVisible();
     await expect(page.locator('#sidebar-adjust-section #obj-margin')).toBeVisible();
     await expect(page.locator('#sidebar-adjust-section #obj-bezel')).toBeVisible();
+    await openTool(page, 'logo', 'Colors', 'logo-color-controls-body');
     await expect(page.locator('#logo-html-color-summary')).toBeVisible();
     await expect(page.locator('#logo-image-color-controls')).toBeHidden();
 
@@ -113,17 +126,20 @@ test('logo sidebar controls stay isolated from SVG controls', async ({ page }) =
 
     await page.locator('.segmented-control-tab[data-tab="svg"]').click();
     await expect(page.locator('#tab-svg')).toBeVisible();
-    await expect(page.locator('#svg-sidebar-controls')).toBeVisible();
     await expect(page.locator('#logo-sidebar-controls')).toBeHidden();
+    await openTool(page, 'svg', 'Print');
     await expect(page.locator('#sidebar-adjust-section #obj-scale')).toBeVisible();
+    await openTool(page, 'svg', 'Colors', 'color-controls-body');
     await expect(page.locator('#output-colors')).toBeVisible();
 
     await setRangeValue(page.locator('#output-colors'), 3);
     await expect(page.locator('#output-colors-value')).toHaveText('3');
 
     await page.locator('.segmented-control-tab[data-tab="logo"]').click();
+    await openTool(page, 'logo', 'Colors', 'logo-color-controls-body');
     await expect(page.locator('#logo-sidebar-controls')).toBeVisible();
     await expect(page.locator('#logo-output-colors')).toHaveValue('6');
+    await openTool(page, 'logo', 'Print');
     await expect(page.locator('#sidebar-adjust-section #obj-scale')).toBeVisible();
 
     await page.locator('.segmented-control-tab[data-tab="svg"]').click();
@@ -137,6 +153,7 @@ test('quick logo builder updates the HTML source and completes 3D preflight', as
     await expect(page.locator('#logo-advanced-editor')).not.toHaveAttribute('open', '');
 
     const previousSource = await page.locator('#logo-html-source-img').getAttribute('src');
+    await page.locator('.maker-studio-presets > summary').click();
     await page.locator('[data-logo-preset="studio-sign"]').click();
     await page.locator('#logo-builder-text').fill('GENESIS');
     await page.locator('#logo-builder-secondary').fill('MAKER STUDIO');
@@ -158,6 +175,8 @@ test('quick logo builder updates the HTML source and completes 3D preflight', as
 test('320px Logo shows the source first and keeps all presets keyboard reachable', async ({ page }) => {
     await page.setViewportSize({width:320,height:720});
     await page.goto('/logo');
+    await page.locator('#tab-logo .maker-studio-rail').getByRole('button',{name:'Type',exact:true}).click();
+    await page.locator('.maker-studio-presets > summary').click();
     const gallery = page.getByRole('listbox', {name:'Printable logo presets'});
     const presets = gallery.getByRole('option');
     await expect(presets).toHaveCount(10);
@@ -199,6 +218,7 @@ test('all ten printable logo presets render cleanly in the logo workflow', async
 
     for (const preset of PRESETS) {
         await renderPreset(page, preset);
+        await openTool(page, 'logo', 'Colors', 'logo-color-controls-body');
         await expect(page.locator('#tab-logo .svg-compare-grid')).toBeVisible();
         await expect(page.locator('#tab-logo .svg-3d-grid')).toBeVisible();
         await expect(page.locator('#logo-use-base-layer')).toBeChecked();

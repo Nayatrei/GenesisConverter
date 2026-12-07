@@ -198,27 +198,6 @@ body:is([data-active-case="svg"], [data-active-case="raster"], [data-active-case
     font-size: 13px;
     color: var(--folio-muted);
 }
-.folio-pagination {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    align-items: center;
-    gap: 8px;
-    margin-top: 24px;
-    padding: 8px 0 16px;
-    border-top: 3px double #a27b49;
-}
-.folio-pagination a {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 44px;
-    color: var(--folio-burgundy);
-    text-decoration: none;
-    font: 600 clamp(18px, 2vw, 27px)/1.2 var(--folio-display);
-}
-.folio-pagination a:first-child { justify-self: start; font: 500 14px/1.2 var(--bulk-display-font); }
-.folio-pagination a[hidden] { display: none; }
-.folio-pagination a:hover { text-decoration: underline; text-underline-offset: .18em; }
 body.immersive-stage .folio-book + .brand-footer { margin-top: 0; }
 
 /* Existing workspaces sit on quiet paper rather than stacks of dark boxes. */
@@ -578,6 +557,504 @@ body.immersive-stage.app-shell-v2 .folio-book .folio-3d-gestures[aria-pressed="t
     color: var(--folio-cream) !important;
 }
 .folio-book .folio-3d-hint { flex: 1 1 100%; margin: 0; font-size: 13px; color: var(--folio-muted); }
+
+/* Maker studios: the rail never moves when a tool leaf is opened. */
+body.immersive-stage.app-shell-v2 .folio-book #editor-workspace[data-maker-studio] { gap: 0; }
+body.immersive-stage.app-shell-v2:has(#editor-workspace[data-maker-studio]) .folio-book .stage-intro {
+    padding-block: 12px;
+    margin-bottom: 12px;
+}
+body.immersive-stage.app-shell-v2:has(#editor-workspace[data-maker-studio]) .folio-book .stage-intro .tab-case-strip-desc { display: none; }
+body.immersive-stage.app-shell-v2:has(#editor-workspace[data-maker-studio]) .folio-book .tab-case-strip-title {
+    font-size: clamp(30px, 3.3vw, 48px);
+    letter-spacing: -.024em;
+}
+body.immersive-stage.app-shell-v2:has(#editor-workspace[data-maker-studio]) .folio-book .tab-case-strip-eyebrow { font-size: 16px; }
+.folio-book [data-maker-studio] :is(#svg-maker-workflow, #logo-maker-workflow) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: 0;
+    clip-path: inset(50%);
+    overflow: hidden;
+}
+.folio-book .maker-studio {
+    --maker-rail: 64px;
+    --maker-panel: clamp(280px, 26vw, 384px);
+    --maker-view-height: clamp(268px, 46vh, 532px);
+    --maker-inset: #f7ead4;
+    display: grid;
+    align-items: start;
+    grid-template-columns: var(--maker-rail) minmax(0, 1fr);
+    gap: 12px;
+    min-width: 0;
+    margin: 0 0 20px;
+}
+.folio-book .maker-studio[data-inspecting] {
+    grid-template-columns: var(--maker-rail) var(--maker-panel) minmax(0, 1fr);
+}
+.folio-book .maker-studio-rail {
+    grid-column: 1;
+    grid-row: 1;
+    position: sticky;
+    top: 92px;
+    z-index: 1;
+    display: grid;
+    gap: 4px;
+    padding: 6px;
+    border: 1px solid #876c4b;
+    border-radius: 18px;
+    background: #2c221d;
+    color: #fff0d7;
+    box-shadow: 0 4px 9px #30221339, inset 0 1px #e9ca8f43;
+}
+.folio-book .maker-studio-tool {
+    display: grid;
+    gap: 4px;
+    justify-items: center;
+    align-content: center;
+    min-width: 0;
+    width: 100%;
+    min-height: 52px;
+    padding: 4px 1px;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    background: transparent;
+    color: inherit;
+    font-size: .7rem;
+    font-weight: 600;
+    line-height: 1.1;
+    text-transform: capitalize;
+}
+.folio-book .maker-studio-tool:hover { background: #fff2dc16; }
+.folio-book .maker-studio-tool[aria-expanded="true"] {
+    background: #fff0d7;
+    color: #38241b;
+    border-color: #c4a375;
+}
+.folio-book .maker-studio-tool:focus-visible { outline: 2px solid #eac895; outline-offset: 2px; }
+.folio-book .maker-studio-inspector {
+    grid-column: 2;
+    grid-row: 1;
+    position: sticky;
+    top: 92px;
+    align-self: start;
+    min-width: 0;
+    border: 1px solid #b1966f;
+    border-radius: 10px;
+    background: var(--maker-inset);
+    box-shadow: 0 3px 9px #4a321e29, inset 0 1px #fffaf0a8;
+}
+.folio-book :is(.maker-studio-inspector, .maker-studio-panel)[hidden] { display: none; }
+.folio-book .maker-studio-panel:not([hidden]) { display: flex; flex-direction: column; max-height: max(320px, calc(100dvh - 208px)); }
+.folio-book .maker-studio-panel-heading {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 8px 4px 14px;
+    border-bottom: 1px solid var(--stage-line);
+}
+.folio-book .maker-studio-panel-heading h2 {
+    font: 600 clamp(21px, 1.8vw, 26px)/1.18 var(--folio-display);
+    color: var(--folio-burgundy-dark);
+    margin: 0;
+    scroll-margin-block-start: 140px;
+}
+.folio-book .maker-studio-close {
+    display: inline-grid;
+    place-items: center;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--folio-ink);
+}
+.folio-book .maker-studio-close:hover { background: #63421513; }
+.folio-book .maker-studio-panel-body {
+    min-height: 0;
+    padding: 12px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+}
+.folio-book .maker-studio-use-text { display: none; }
+.folio-book #tab-logo:has(#logo-html-editor-body[data-source-mode="image"]) .maker-studio-use-text {
+    display: block;
+    min-height: 44px;
+    padding-inline: 12px;
+}
+.folio-book .maker-studio-view { grid-column: -2 / -1; grid-row: 1; min-width: 0; }
+.folio-book .maker-studio-source {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    padding-bottom: 8px;
+    min-height: 52px;
+}
+.folio-book .maker-studio-source.drag-over { outline: 2px dashed var(--folio-burgundy); outline-offset: -2px; }
+.folio-book .maker-studio-filename {
+    flex: 1 1 min(8rem, 100%);
+    min-width: 0;
+    font-size: 14px;
+    color: var(--folio-muted);
+    overflow-wrap: anywhere;
+}
+.folio-book .maker-studio-source :is(.maker-studio-replace, .maker-studio-compare) { min-height: 44px; padding-inline: 12px; }
+.folio-book .maker-studio-source .maker-studio-compare { margin-left: auto; }
+.folio-book .maker-studio-source:not(:has(img[src])) .maker-studio-compare { display: none; }
+.folio-book .maker-studio-source .maker-studio-compare[aria-pressed="true"] { text-decoration: underline; }
+.folio-book .maker-studio-comparison:not([hidden]) {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: #eee0cb;
+}
+.folio-book .maker-studio-comparison img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.folio-book .maker-studio-comparison span {
+    position: absolute;
+    inset: auto 8px 8px auto;
+    padding: 4px 8px;
+    background: var(--folio-pale);
+    border: 1px solid var(--stage-line);
+    border-radius: 5px;
+    font-size: 12px;
+    color: var(--folio-ink);
+}
+.folio-book #tab-logo:not(:has([data-logo-source-mode="image"].active)) .maker-studio :is(.maker-studio-replace, .maker-studio-filename) { display: none; }
+body[data-active-case="svg"] .folio-book .maker-studio .source-image-frame {
+    width: 44px;
+    height: 44px;
+    min-height: 0;
+    border-radius: 5px;
+}
+body[data-active-case="svg"] .folio-book .maker-studio .original-image-header { gap: 0; padding: 0; }
+body[data-active-case="svg"] .folio-book .maker-studio .original-image-header h3 { font-size: 13px !important; }
+.folio-book .maker-studio .folio-logo-source-preview {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+.folio-book .maker-studio .folio-logo-source-preview .svg-source-frame {
+    width: 84px;
+    height: 44px;
+    min-height: 0;
+    padding: 3px;
+    border-radius: 5px;
+}
+.folio-book .maker-studio .folio-logo-source-preview .svg-source-frame img { max-height: 38px; }
+.folio-book .maker-studio .folio-logo-render-actions { margin-left: auto; padding: 0; }
+.folio-book #tab-logo:has([data-logo-source-mode="image"].active) .maker-studio .folio-logo-render-actions { display: none; }
+.folio-book .maker-studio .folio-logo-preview-heading { padding: 0; }
+.folio-book .maker-studio .folio-logo-preview-title h4 { font-size: 13px; text-transform: none; letter-spacing: 0; }
+.folio-book [data-maker-studio] > :is(.workspace-status:not(:empty), .workspace-drop-notice:not(:empty)) { margin: 0 0 4px; }
+.folio-book .maker-studio-view #status-text:empty { display: none; }
+.folio-book .maker-studio-view #status-text[data-maker-quiet] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+.folio-book .maker-studio-view #status-text:not(:empty) { margin-block: 6px 0; }
+body.immersive-stage.app-shell-v2 .folio-book [data-maker-studio] #output-section { gap: 0; }
+body.immersive-stage.app-shell-v2 .folio-book #tab-logo:has(.maker-studio) { gap: 0; }
+body.immersive-stage.app-shell-v2 .folio-book #tab-logo:has(.maker-studio) .logo-source-card { display: none; }
+body.immersive-stage.app-shell-v2 .folio-book .maker-studio .logo-model-grid { margin: 0; gap: 0; }
+body.immersive-stage.app-shell-v2 .folio-book .maker-studio .model-preview-card { padding: 0; background: transparent; }
+body.immersive-stage.app-shell-v2[data-active-case="svg"]:not(:has(#source-image[src])) .folio-book #tab-svg .maker-studio .model-preview-card { display: flex; }
+body[data-active-case="svg"]:not(:has(#source-image[src])) .folio-book .maker-studio .obj-preview-stage > .codex-foundry-plate {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    background: url('/assets/codex/foundry-example.webp') center / cover no-repeat;
+}
+body[data-active-case="svg"]:not(:has(#source-image[src])) .folio-book .maker-studio .model-preview-card .output-card-header { display: none; }
+body.immersive-stage.app-shell-v2 .folio-book .maker-studio .model-preview-card .obj-preview-stage {
+    height: var(--maker-view-height);
+    min-height: var(--maker-view-height);
+}
+body.immersive-stage.app-shell-v2 .folio-book .maker-studio .model-preview-card .output-card-header {
+    padding: 4px 8px;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 4px 10px;
+    min-height: 0;
+    margin: 0;
+}
+.folio-book .maker-studio .model-preview-card .output-card-title {
+    font-size: 15px;
+    gap: 8px;
+    align-items: baseline;
+    margin-right: auto;
+}
+body.immersive-stage.app-shell-v2 .folio-book .maker-studio .model-preview-card .preview-card-actions {
+    margin: 0;
+    width: auto;
+    gap: 4px;
+    justify-content: flex-start;
+}
+.folio-book .maker-studio .preview-card-actions:empty { display: none; }
+.folio-book .maker-studio-fit { display: flex; flex-wrap: wrap; gap: 4px; }
+.folio-book .maker-studio-camera-settings { position: relative; }
+.folio-book .maker-studio-camera-settings > summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 36px;
+    min-height: 36px;
+    justify-content: center;
+    padding-inline: 8px;
+    border: 1px solid var(--stage-line);
+    border-radius: 6px;
+    color: var(--folio-muted);
+    font-size: 13px;
+    cursor: pointer;
+}
+.folio-book .maker-studio-camera-settings > summary::-webkit-details-marker { display: none; }
+.folio-book .maker-studio-camera-settings[open] > summary { background: #eee0c7; border-color: var(--folio-line); }
+.folio-book .maker-studio-camera-popover {
+    position: absolute;
+    z-index: 8;
+    top: calc(100% + 6px);
+    right: 0;
+    display: grid;
+    min-width: 216px;
+    padding: 8px;
+    gap: 4px;
+    background: var(--maker-inset);
+    border: 1px solid var(--folio-line);
+    border-radius: 6px;
+    box-shadow: 0 4px 10px #281b1930;
+}
+.folio-book .maker-studio-camera-popover :is(button, select) { min-height: 36px; }
+body.immersive-stage.app-shell-v2 .folio-book .maker-studio .preview-card-actions :is(button, select) {
+    min-height: 36px;
+    padding-block: 3px;
+}
+.folio-book .maker-studio :is(.preview-action-divider, .preview-bed-picker > span) { display: none; }
+.folio-book .maker-studio .obj-face-down-toggle .obj-face-down-state { display: none; }
+.folio-book .maker-studio .obj-face-down-toggle:is(.is-active, .is-blocked, .is-error) .obj-face-down-state {
+    display: inline;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-size: 11px;
+    color: inherit;
+}
+body.immersive-stage.app-shell-v2 .folio-book .maker-studio .obj-face-down-toggle[aria-pressed="true"] {
+    border-color: #537755 !important;
+    background: #e0ead8 !important;
+    color: #23452a !important;
+}
+.folio-book .maker-studio .preview-bed-picker { padding: 0; }
+.folio-book .maker-studio .folio-3d-navigation { gap: 4px 10px; padding: 4px 8px; }
+.folio-book .maker-studio .folio-3d-hint { flex: 1 1 13rem; }
+.folio-book .maker-studio-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px 8px;
+    margin: 8px 0 0;
+    padding: 8px 0;
+    border-block: 1px solid var(--folio-line);
+}
+.folio-book .maker-studio-commands { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 8px; max-width: 100%; }
+.folio-book .maker-studio-actions :is(.model-preflight-head, .folio-print-check) {
+    flex: 0 0 auto;
+    justify-content: flex-start;
+    gap: 4px;
+    margin: 0;
+}
+.folio-book .maker-studio-actions .model-preflight-label { display: none; }
+.folio-book .maker-studio-facts { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin-right: auto; }
+.folio-book .maker-studio-facts .model-preflight-metric { background: transparent; border: 0; padding: 0 4px; }
+.folio-book .maker-studio-facts .model-preflight-metric span { display: none; }
+.folio-book .maker-studio-facts strong { font-size: 12px; font-weight: 500; }
+.folio-book .maker-studio[data-studio="svg"]:not([data-source-ready]) .maker-studio-facts { display: none; }
+.folio-book #tab-logo:has([data-logo-source-mode="html"].active) #logo-generate-preview-btn { display: none; }
+.folio-book .maker-studio-metrics .model-preflight-grid { grid-template-columns: minmax(0, 1fr); }
+.folio-book .maker-studio-metrics .model-preflight-metric { padding: 0; border: 0; }
+.folio-book .maker-studio-actions .codex-settings-link { display: none; }
+.folio-book .maker-studio[data-studio="svg"] .maker-studio-actions {
+    gap: 4px 8px;
+    margin-top: 8px;
+    padding: 8px 0;
+}
+body.immersive-stage.app-shell-v2 .folio-book .maker-studio-actions :is(.btn-secondary, .export-icon-btn) {
+    width: auto;
+    min-height: 44px;
+    min-width: 0;
+    flex-direction: row;
+    padding: 8px 12px !important;
+    font-size: 13px;
+    line-height: 1.2;
+    border-radius: 6px !important;
+}
+body.immersive-stage.app-shell-v2 .folio-book #tab-logo .maker-studio-actions:has(#logo-export-3mf-btn:disabled) #logo-html-render-btn:not(:disabled) {
+    border-color: var(--folio-burgundy-dark) !important;
+    background: var(--folio-burgundy) !important;
+    color: var(--folio-pale) !important;
+}
+body.immersive-stage.app-shell-v2 .folio-book #tab-logo .maker-studio-actions:has(#logo-export-3mf-btn:disabled) #logo-html-render-btn:not(:disabled):hover {
+    background: #702b36 !important;
+}
+.folio-book .maker-studio-actions .export-btn-icon { width: 16px; height: 16px; }
+.folio-book .maker-studio-actions .export-icon-btn span { white-space: normal; }
+.folio-book .maker-studio-metrics { margin: 8px 0 0; padding: 8px; }
+.folio-book .maker-studio-metrics .model-preflight-grid { align-items: start; }
+.folio-book .maker-studio-metrics .model-preflight-note { grid-column: 1 / -1; max-width: none; }
+@media (min-width: 1024px) {
+    .folio-book .maker-studio-facts strong { font-size: 11px; }
+    .folio-book .maker-studio-actions .model-preflight-status { padding-inline: 6px; }
+    body.immersive-stage.app-shell-v2 .folio-book .maker-studio-actions :is(#generate-preview-btn, #export-3mf-btn) {
+        min-height: 44px;
+        padding-inline: 10px !important;
+        font-size: 13px;
+    }
+}
+body.immersive-stage.app-shell-v2 .folio-book .maker-studio-panel-body :is(#workspace-model-controls, #workspace-source-controls) {
+    min-height: 0;
+    margin: 0;
+    padding: 0 !important;
+    background: transparent !important;
+    color: var(--folio-ink);
+    border: 0 !important;
+}
+body.immersive-stage.app-shell-v2 .folio-book .maker-studio-panel-body #workspace-source-controls {
+    --stage-ink: #2b2018;
+    --stage-muted: #5d4936;
+    --folio-ink: #2b2018;
+    --folio-muted: #5d4936;
+    --clay-muted: #5d4936;
+    --clay-border-strong: #9c825b99;
+    color-scheme: light;
+    display: block;
+}
+body.immersive-stage.app-shell-v2 .folio-book .maker-studio-panel-body #sidebar-import-section { width: 100%; padding: 0; }
+body.immersive-stage.app-shell-v2 .folio-book .maker-studio-panel-body #sidebar-import-content > .sidebar-accordion-body-inner > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 0 !important;
+}
+body.immersive-stage.app-shell-v2 .folio-book .maker-studio-panel-body :is(#import-url-shell, #resolution-notice) { grid-column: 1; grid-row: auto; }
+body.immersive-stage.app-shell-v2 .folio-book .maker-studio-panel-body :is(#import-btn, #url-input, #load-url-btn) { min-height: 44px; }
+body.immersive-stage.app-shell-v2 .folio-book #tab-svg .maker-studio-panel-body #workspace-source-controls #url-input,
+body.immersive-stage.app-shell-v2 .folio-book #tab-logo .maker-studio-panel-body #workspace-source-controls #url-input {
+    width: 0;
+    background: #fcf2de !important;
+    color: var(--folio-ink) !important;
+}
+body.immersive-stage.app-shell-v2 .folio-book #tab-svg .maker-studio-panel-body #import-panel-title,
+body.immersive-stage.app-shell-v2 .folio-book #tab-logo .maker-studio-panel-body #import-panel-title {
+    font: 600 15px/1.2 var(--bulk-display-font);
+}
+body.immersive-stage.app-shell-v2 .folio-book .maker-studio-panel-body #sidebar-import-content #load-url-btn {
+    color: var(--folio-ink) !important;
+    background: #eee0c7 !important;
+}
+body.immersive-stage.app-shell-v2 .folio-book .maker-studio-panel-body #sidebar-import-content #import-btn { width: fit-content; min-width: 140px; }
+body.immersive-stage.app-shell-v2 .folio-book .maker-studio-panel-body #workspace-model-controls #sidebar-adjust-content > .sidebar-accordion-body-inner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding: 0;
+}
+.folio-book .maker-studio-panel-body .folio-settings-heading { margin-bottom: 4px; }
+.folio-book .maker-studio-panel-body #sidebar-adjust-section .sidebar-accordion-header,
+.folio-book .maker-studio-panel-body #shared-obj-controls .sidebar-sub-header {
+    padding-block: 5px;
+    min-height: 36px;
+}
+.folio-book .maker-studio-panel-body .maker-studio-presets > summary {
+    cursor: pointer;
+    min-height: 44px;
+    padding: 10px 0;
+    color: var(--folio-burgundy);
+    border-top: 1px solid var(--stage-line);
+}
+.folio-book .maker-studio-panel-body .logo-builder-controls-head { margin-top: 0; }
+.folio-book .maker-studio-panel-body :is(.logo-builder-grid, .logo-preset-gallery, .logo-cleanup-grid, .slicer-inspector-pane, .footer-action-stack, .export-recommended-group, .footer-action-group) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+}
+.folio-book .maker-studio-panel-body :is(.logo-builder-grid, .logo-preset-gallery) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.folio-book .maker-studio-panel-body :is(.logo-source-mode, .logo-simple-builder) { margin: 0; }
+.folio-book .maker-studio-panel-body .logo-simple-builder { padding: 0; border: 0; background: transparent; }
+.folio-book .maker-studio-panel-body :is(.logo-advanced-editor, #logo-html-width-row) { margin-block: 12px 0; }
+.folio-book .maker-studio-panel-body .layer-stack-list { max-height: none; }
+.folio-book .maker-studio-panel-body .collapsible-trigger { width: 100%; min-height: 44px; text-align: start; }
+.folio-book .maker-studio-panel-body .logo-source-mode { grid-template-columns: minmax(0, 1fr); }
+.folio-book .maker-studio-panel-body :is(#svg-export-footer, #logo-export-footer) { margin: 0; padding: 0; background: transparent; border: 0; }
+.folio-book .maker-studio-panel-body .export-recommended-group .footer-action-card { min-height: 0; padding: 8px; }
+.folio-book .maker-studio-panel-body .export-group-heading { display: block; }
+.folio-book .maker-studio-panel-body :is(.logo-preset-option, .logo-preset-preview, .layer-stack-item, .export-group-heading) { min-width: 0; }
+@media (min-width: 1024px) and (max-height: 720px) {
+    .folio-book .maker-studio { --maker-view-height: clamp(214px, 36vh, 272px); }
+    body.immersive-stage.app-shell-v2:has(#editor-workspace[data-maker-studio]) .folio-book .stage-intro { padding-block: 8px; }
+    .folio-book .maker-studio-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+}
+@media (min-width: 1024px) and (max-width: 1140px) and (max-height: 720px) {
+    .folio-book .maker-studio[data-inspecting] :is(.original-image-header, .output-card-title > span) {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    .folio-book .maker-studio[data-inspecting] .maker-studio-filename { flex-basis: 5rem; }
+}
+@media (min-width: 1024px) {
+    .folio-book .maker-studio .folio-3d-navigation button { min-height: 36px; min-width: 36px; }
+}
+@media (max-width: 1023px) {
+    .folio-book .maker-studio, .folio-book .maker-studio[data-inspecting] {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        --maker-view-height: clamp(240px, 42svh, 500px);
+    }
+    .folio-book .maker-studio-rail {
+        align-self: flex-start;
+        top: calc(var(--maker-header-height, 120px) + 8px);
+        z-index: 10;
+        width: fit-content;
+        max-width: 100%;
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(44px, 1fr);
+    }
+    .folio-book .maker-studio-inspector { position: static; align-self: stretch; }
+    .folio-book .maker-studio-panel:not([hidden]) { max-height: none; }
+    .folio-book .maker-studio-panel-heading h2 { scroll-margin-top: calc(var(--maker-header-height, 120px) + 88px); }
+    .folio-book .maker-studio-panel-body { overflow: visible; scrollbar-gutter: auto; }
+    .folio-book .maker-studio-commands { width: 100%; }
+    .folio-book .maker-studio-actions :is(.export-icon-btn, .btn-secondary) { flex: 1 0 120px; }
+    .folio-book .maker-studio-actions .model-preflight-head { flex-basis: 100%; }
+    body.immersive-stage.app-shell-v2 .folio-book .maker-studio :is(.preview-card-actions button, .maker-studio-fit button, .maker-studio-camera-settings summary) { min-height: 44px; }
+}
+@media (max-width: 430px) {
+    .folio-book .maker-studio-commands :is(.export-icon-btn, .btn-secondary) { flex-basis: 100%; }
+}
+@media (forced-colors: active) {
+    .folio-book .maker-studio-rail, .folio-book .maker-studio-inspector { border: 1px solid CanvasText; }
+    .folio-book .maker-studio-tool[aria-expanded="true"] { border: 2px solid Highlight; text-decoration: underline; }
+}
 
 /* Chapter 05: the document size comparison is the visual, not another card. */
 body.immersive-stage.app-shell-v2 .folio-book .app-shell[data-active-case="pdf"] #pdf-guided-shell { gap: 0; margin: 0; }
@@ -1044,7 +1521,6 @@ body.immersive-stage.app-shell-v2 .folio-book .pdf-step-button.active:focus-visi
     body.immersive-stage.app-shell-v2 .folio-book :is(.pdf-ocr-source, .pdf-ocr-result, .pdf-document-source-column, .pdf-image-source-column) { padding: 12px; }
     .folio-book #pdf-ocr-panel .pdf-standalone-task-head { padding: 0 12px; }
     .folio-book .pdf-ocr-help { margin-inline: 12px; }
-    .folio-pagination { display: flex; justify-content: space-between; flex-wrap: wrap; }
     body[data-active-case="svg"]:not(:has(#source-image[src])) .folio-book .workspace-source-controls { display: block; min-height: 0; padding: 0 !important; }
     body[data-active-case="svg"]:not(:has(#source-image[src])) .folio-book .codex-foundry-plate {
         position: relative;

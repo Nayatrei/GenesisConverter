@@ -248,7 +248,8 @@
                                         </button>
                                         <span class="preview-action-divider" aria-hidden="true"></span>
                                         <button id="logo-obj-build-plate-toggle" class="btn-secondary text-xs px-3 py-1 rounded-md active" type="button" title="Toggle build plate">Plate</button>
-                                        <button id="logo-obj-fit-view" class="btn-secondary text-xs px-2 py-1 rounded-md" title="Reset framing">Fit</button>
+                                        <button id="logo-obj-fit-model-view" class="btn-secondary text-xs px-2 py-1 rounded-md" type="button" title="Frame the model">Fit model</button>
+                                        <button id="logo-obj-fit-view" class="btn-secondary text-xs px-2 py-1 rounded-md" type="button" title="Frame the entire print bed">Fit bed</button>
                                         <button id="logo-obj-recenter" class="btn-secondary text-xs px-2 py-1 rounded-md" title="Recenter view">Recenter</button>
                                         <button id="logo-obj-target-lock" class="btn-secondary text-xs px-2 py-1 rounded-md" title="Lock camera target">Lock</button>
                                     </div>
@@ -325,16 +326,15 @@
 
                         <!-- Row 3: Layers & Merging (collapsible) -->
                         <div class="output-card">
-                            <div class="output-card-header collapsible-trigger" id="logo-layers-toggle">
-                                <h4 class="output-card-title">
+                            <button type="button" class="output-card-header collapsible-trigger" id="logo-layers-toggle" aria-expanded="false" aria-controls="logo-layers-section">
+                                <span class="output-card-title">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
                                     </svg>
                                     Edit layers &amp; merging
-                                </h4>
-                                <span class="text-xs text-gray-400">Open layer controls</span>
-                            </div>
-                            <div id="logo-layers-section" class="collapsible-section collapsed">
+                                </span>
+                            </button>
+                            <div id="logo-layers-section" class="collapsible-section collapsed" inert>
                                 <div class="output-grid two-col" style="margin-bottom: 0;">
                                     <div class="output-card-content">
                                         <div id="logo-palette-row" style="display:none;">
