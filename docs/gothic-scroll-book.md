@@ -1,6 +1,7 @@
 # Gothic Scroll Book · Genesis Editor
 
-Home is the closed Codex cover. Chapters 01–06 share a single open-book folio:
+Home shows the closed Codex cover with one contents list and no repeated
+chapter showcase. Chapters 01–06 share a single open-book folio:
 parchment, ink, a burgundy primary action, and a dark rail with thin brass rules.
 Only Home includes large cover art. The approved `/icon-192.png` mascot stays
 on the cover and in the header. Guides, Genesis ID, the company footer, and
@@ -12,8 +13,8 @@ the converter engines keep their existing behavior.
 - Character: warm, exact, and editorial.
 - World: an artisan's binding and working sheets.
 - Moments: PDF's live size comparison and the Bambu build plate.
-- Signature: chapter number above the heading; the existing top navigation is
-  the only chapter switcher. The footer is for company links.
+- Signature: chapter number above the heading; the existing top navigation
+  switches chapters inside the tools. The footer is for company links.
 
 The PDF compression page uses one reading order: source, live measured sizes,
 download, and optional settings. The source shows the original byte count as
@@ -21,7 +22,7 @@ soon as the file is registered. The default remains Flattened · Balanced.
 Larger results are labeled as such; the original is not modified. Extra
 controls and warnings are disclosed under settings and About this copy.
 The Bambu 3D canvas and the selected file replace the labelled example upon
-import. The pagination and tool links preserve browser history and in-app state.
+import. The top navigation preserves browser history and in-app state.
 
 Design reviews used Unslop for hierarchy, state, and material restraint, and
 Apple Design for input, feedback, and motion. Unslop is by Damir Sokolovsky
@@ -55,8 +56,8 @@ discard that image or its undo history. Bulk continues to use Choose Folder.
 
 - `assets/codex/scroll-book-cover.webp`: transparent, 1320 × 1179 leather,
   vellum, and brass art. Layer the existing mascot and HTML title over it.
-- `assets/codex/foundry-example.webp`: 1440 × 720 example art for the empty
-  source stage and Home's first chapter; it is not a model or a sample button.
+- `assets/codex/foundry-example.webp`: 1440 × 720 example art for the empty Bambu
+  source stage; it is not a model or a sample button.
 - `assets/codex/foundry-slate.webp`: quiet 512 × 512 material for the cover stage and header.
 - `assets/codex/folio-parchment.webp`: 768 × 768 warm ivory paper generated with built-in ImageGen from the user's PDF design as a visual reference.
 - `assets/codex/folio-corner.svg`: hand-drawn brass corner linework, used only on the desktop rail.
