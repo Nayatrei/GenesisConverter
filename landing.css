@@ -1,4 +1,4 @@
-/* The cover is artwork; the lettering, contents, and chapters are live HTML. */
+/* The cover is artwork; its lettering and contents links are live HTML. */
 *, *::before, *::after { box-sizing: border-box; }
 .landing-stage a { text-decoration: none; }
 .landing-content {
@@ -56,7 +56,8 @@
     height: 1px;
     background: linear-gradient(90deg, transparent, #b8864c, transparent);
 }
-.codex-contents { max-width: 390px; width: 100%; justify-self: center; padding: 6px 0; }
+.codex-contents { max-width: 390px; width: 100%; justify-self: center; padding: 6px 0; scroll-margin-top: 96px; }
+.codex-contents:focus-visible { outline: 2px solid var(--stage-accent); outline-offset: 4px; }
 .codex-kicker {
     margin: 0;
     font-size: 11px;
@@ -98,63 +99,8 @@
 }
 .codex-contents li a > span:last-child { padding-inline: 2px; color: var(--stage-accent); }
 .codex-contents li a:hover { background: #d1a46a13; color: #f8ddb1; }
-.codex-open { width: 100%; margin-top: 25px; font: 600 20px/1.15 var(--codex-serif); }
 .codex-privacy { margin: 12px 0 0; color: var(--stage-muted); text-align: center; font-size: 12px; }
 
-/* An asymmetrical first folio; the remaining chapters are useful, quiet rows. */
-.codex-pages {
-    --paper-ink: #2d2117;
-    --paper-muted: #584634;
-    --paper-line: #8b674b62;
-    padding: clamp(20px, 3.2vw, 48px);
-    border: 1px solid #a37e52;
-    outline: 1px solid #946d4259;
-    outline-offset: -7px;
-    border-radius: 7px;
-    background: radial-gradient(ellipse at 47% 32%, #f1e2c4, #e1cba5 65%, #d8ba8e);
-    color: var(--paper-ink);
-    scroll-margin-top: 96px;
-}
-.codex-pages:focus-visible { outline: 2px solid #553622; }
-.codex-pages .codex-kicker { color: #62472d; }
-.tool-card { color: var(--paper-ink); }
-.tool-card-3d {
-    display: grid;
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    align-items: center;
-    gap: clamp(22px, 4vw, 64px);
-}
-.tool-card h2 {
-    font: 500 26px/1.1 var(--codex-serif);
-    letter-spacing: -.02em;
-    margin: 0;
-}
-.tool-card-3d h2 { font-size: clamp(38px, 5.5vw, 73px); margin-top: .15em; }
-.tool-description { color: var(--paper-muted); font-size: 14px; line-height: 1.55; margin: 6px 0 0; }
-.tool-card-3d .tool-description { max-width: 44ch; font-size: 15px; }
-.tool-action { display: inline-flex; align-items: center; gap: 10px; margin-top: 20px; font-weight: 650; }
-.tool-card:hover :is(h2, .tool-action) { text-decoration: underline; text-underline-offset: .17em; text-decoration-thickness: 1px; }
-.codex-chapter-art {
-    display: block;
-    width: 100%;
-    height: auto;
-    aspect-ratio: 2 / 1;
-    object-fit: cover;
-    border: 1px solid #956b42;
-    border-radius: 4px;
-    box-shadow: 0 7px 16px #4a2a2526;
-}
-.tool-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 6%; margin-top: clamp(20px, 4vw, 48px); }
-.tool-grid .tool-card {
-    display: grid;
-    grid-template-columns: 30px minmax(0, 1fr) auto;
-    align-items: baseline;
-    gap: 12px;
-    min-height: 92px;
-    padding: 17px 3px 15px;
-    border-top: 1px solid var(--paper-line);
-}
-.codex-folio, .tool-arrow { color: #68472a; font: 500 17px/1 var(--codex-serif); }
 .guide-intro {
     display: flex;
     align-items: center;
@@ -172,7 +118,7 @@
 
 @media (max-width: 1023px) {
     .landing-content { width: calc(100% - 32px); }
-    .codex-pages { scroll-margin-top: 132px; }
+    .codex-contents { scroll-margin-top: 144px; }
 }
 @media (max-width: 760px) {
     .codex-opening {
@@ -184,10 +130,6 @@
     .codex-contents { max-width: 520px; }
     .codex-contents > .codex-kicker { display: none; }
     .codex-contents h2 { margin: 5px 0 12px; }
-    .codex-open { margin-top: 19px; }
-    .tool-card-3d, .tool-grid { grid-template-columns: minmax(0, 1fr); }
-    .tool-card-3d { gap: 18px; }
-    .codex-chapter-art { object-position: right; }
     .guide-intro { flex-direction: column; align-items: stretch; gap: 5px; }
     .guide-intro > div { margin-bottom: 4px; }
     .guide-intro a { justify-content: space-between; }
