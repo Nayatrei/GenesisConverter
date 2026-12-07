@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { test, expect } = require('@playwright/test');
+const { openStudioTool } = require('./helpers/maker-studio');
 
 function buildAsymmetricBubbleSvg() {
     return `
@@ -604,6 +605,7 @@ test('Bambu handoff waits for a second trusted click before launching the remote
 
     await expect(page.locator('#status-text')).toHaveText('Preview generated!', { timeout: 30_000 });
     await expect(page.locator('#svg-bambu-open-btn')).toBeEnabled();
+    await openStudioTool(page, 'svg', 'Export');
 
     const downloads = [];
     page.on('download', (download) => downloads.push(download));
@@ -668,6 +670,7 @@ test('expired prepared Bambu transfer is rejected before the desktop protocol is
         buffer: Buffer.from(buildAsymmetricBubbleSvg())
     });
     await expect(page.locator('#status-text')).toHaveText('Preview generated!', { timeout: 30_000 });
+    await openStudioTool(page, 'svg', 'Export');
 
     const downloads = [];
     page.on('download', (download) => downloads.push(download));
@@ -754,6 +757,7 @@ test('synthetic Bambu open is rejected until a trusted click supplies user activ
     await expect(page.locator('#svg-bambu-open-btn [data-bambu-button-label]')).toHaveText('Open Bambu Studio');
     expect(await page.evaluate(() => window.__GENESIS_BAMBU_PROTOCOL_CALLS__)).toEqual([]);
 
+    await openStudioTool(page, 'svg', 'Export');
     await page.locator('#svg-bambu-open-btn').click();
     await expect(progress).toHaveAttribute('data-state', 'warning');
     await expect(progress.locator('[data-bambu-progress-stage]')).toHaveText('Finish in Bambu Studio');
@@ -792,6 +796,7 @@ test('Bambu launch without an open signal stays retryable and does not auto-down
         buffer: Buffer.from(buildAsymmetricBubbleSvg())
     });
     await expect(page.locator('#status-text')).toHaveText('Preview generated!', { timeout: 30_000 });
+    await openStudioTool(page, 'svg', 'Export');
 
     const downloads = [];
     page.on('download', (download) => downloads.push(download));
@@ -861,6 +866,7 @@ test('auto-fit and scheduled preview updates remain immediately sendable', async
     await expect(page.locator('#svg-model-size-readout')).toHaveAttribute('data-bed-fit', 'fits');
     expect(Number(await page.locator('#obj-scale').inputValue())).toBeLessThan(200);
 
+    await openStudioTool(page, 'svg', 'Export');
     await page.locator('#svg-bambu-open-btn').click();
     await expect(page.locator('#svg-bambu-progress')).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
     await page.locator('#svg-bambu-open-btn').click();
@@ -923,6 +929,7 @@ test('Bambu Studio handoff shows staged progress and ignores repeat clicks', asy
         record();
     });
 
+    await openStudioTool(page, 'svg', 'Export');
     await page.locator('#svg-bambu-open-btn').click();
     await expect(page.locator('#svg-bambu-progress')).toBeVisible();
     await expect(page.locator('#svg-bambu-open-btn')).toHaveAttribute('aria-busy', 'true');
@@ -996,6 +1003,7 @@ test('changing the model cancels an active Bambu transfer before launch or fallb
         buffer: Buffer.from(buildAsymmetricBubbleSvg())
     });
     await expect(page.locator('#status-text')).toHaveText('Preview generated!', { timeout: 30_000 });
+    await openStudioTool(page, 'svg', 'Export');
 
     await page.locator('#svg-bambu-open-btn').click();
     await expect(page.locator('#svg-bambu-progress [data-bambu-progress-stage]')).toHaveText(
@@ -1062,6 +1070,7 @@ test('Bambu send stays visibly cancelling until a non-abortable launch step unwi
         buffer: Buffer.from(buildAsymmetricBubbleSvg())
     });
     await expect(page.locator('#status-text')).toHaveText('Preview generated!', { timeout: 30_000 });
+    await openStudioTool(page, 'svg', 'Export');
     await page.locator('#svg-bambu-open-btn').click();
     await expect(page.locator('#svg-bambu-progress')).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
     expect(await page.evaluate(() => window.__GENESIS_BAMBU_PROTOCOL_CALLS__)).toEqual([]);
@@ -1135,6 +1144,7 @@ test('Bambu send reports an error, releases busy state, retries, and resets for 
     await page.locator('#obj-scale').evaluate((slider) => {
         slider.value = String(Number(slider.value) + 1);
     });
+    await openStudioTool(page, 'svg', 'Export');
     await page.locator('#svg-bambu-open-btn').click();
 
     const progress = page.locator('#svg-bambu-progress');
@@ -1247,6 +1257,7 @@ test('static host fallback downloads once, then opens bare Bambu Studio on a sec
     await expect(page.locator('#status-text')).toHaveText('Preview generated!', { timeout: 30_000 });
     const downloads = [];
     page.on('download', (download) => downloads.push(download));
+    await openStudioTool(page, 'svg', 'Export');
     await Promise.all([
         page.waitForEvent('download'),
         page.locator('#svg-bambu-open-btn').click()

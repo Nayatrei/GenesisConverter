@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { openStudioTool } = require('./helpers/maker-studio');
 
 // Every tab shares one <img id="source-image">. These tests pin the boundary:
 // an import made on one tab must never rewrite another tab's workspace, and a
@@ -201,6 +202,7 @@ test('opening Logo with an unanalyzed source never blocks on the pipeline', asyn
     // mode without ever being analyzed there.
     await importOnActiveTab(page, svgFile('four-color.svg', fourColorSvg()));
     await tab(page, 'logo').click();
+    await openStudioTool(page, 'logo', 'Source');
     await page.locator('#logo-html-mode-toggle').click();
     await expect(page.locator('#logo-html-editor-body')).toHaveAttribute('data-source-mode', 'image');
     await tab(page, 'svg').click();
@@ -261,6 +263,7 @@ test('a failed transfer probe falls back to the 3MF download', async ({ page }) 
 
     const downloads = [];
     page.on('download', (download) => downloads.push(download));
+    await openStudioTool(page, 'svg', 'Export');
     await Promise.all([
         page.waitForEvent('download'),
         page.locator('#svg-bambu-open-btn').click()
@@ -297,6 +300,7 @@ test('an AbortError from the transfer probe falls back instead of failing the se
 
     const downloads = [];
     page.on('download', (download) => downloads.push(download));
+    await openStudioTool(page, 'svg', 'Export');
     await Promise.all([
         page.waitForEvent('download'),
         page.locator('#svg-bambu-open-btn').click()

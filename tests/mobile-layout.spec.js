@@ -67,9 +67,7 @@ for (const viewport of MOBILE_SIZES) {
         expect(layout.toggle).toBeNull();
         expect(layout.tabs.right).toBeLessThanOrEqual(viewport.width);
         expect(layout.topbar.bottom).toBeLessThanOrEqual(layout.main.top + 1);
-        expect(layout.output.bottom).toBeLessThanOrEqual(layout.footer.top + 1);
-        expect(layout.footer.position).not.toBe('fixed');
-        expect(layout.footer.bottom).toBeLessThanOrEqual(layout.brand.top + 1);
+        expect(layout.footer.height).toBe(0);
         expect(layout.shell.bottom).toBeLessThanOrEqual(layout.brand.top + 1);
     });
 }
@@ -98,9 +96,13 @@ test('every workflow finishes before the brand footer on mobile', async ({ page 
 
         const layout = await readLayout(page, workflow.footer);
         expect(layout.documentWidth, `${workflow.tab} horizontal overflow`).toBeLessThanOrEqual(layout.clientWidth + 1);
-        expect(layout.output.bottom, `${workflow.tab} output/footer order`).toBeLessThanOrEqual(layout.footer.top + 1);
-        expect(layout.footer.position, `${workflow.tab} footer positioning`).not.toBe('fixed');
-        expect(layout.footer.bottom, `${workflow.tab} footer/brand order`).toBeLessThanOrEqual(layout.brand.top + 1);
+        if (['svg', 'logo'].includes(workflow.tab)) {
+            expect(layout.footer.height).toBe(0);
+        } else {
+            expect(layout.output.bottom, `${workflow.tab} output/footer order`).toBeLessThanOrEqual(layout.footer.top + 1);
+            expect(layout.footer.position, `${workflow.tab} footer positioning`).not.toBe('fixed');
+            expect(layout.footer.bottom, `${workflow.tab} footer/brand order`).toBeLessThanOrEqual(layout.brand.top + 1);
+        }
         expect(layout.shell.bottom, `${workflow.tab} shell/brand order`).toBeLessThanOrEqual(layout.brand.top + 1);
     }
 });
@@ -112,17 +114,16 @@ test('mobile source and conversion settings are directly reachable without a she
 
     await expect(page.locator('#mobile-controls-toggle, #app-sidebar, #mobile-sidebar-backdrop')).toHaveCount(0);
     await expect(page.locator('main #import-btn')).toBeVisible();
-    await expect(page.locator('main #sidebar-adjust-section')).toBeVisible();
     await expect(page.locator('main #generate-preview-btn')).toBeHidden();
+    await page.locator('#tab-svg .maker-studio-rail').getByRole('button', {name:'Print', exact:true}).click();
+    await expect(page.locator('main #sidebar-adjust-section')).toBeVisible();
     const toggle = page.getByRole('button', { name: 'Conversion & print settings' });
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    const shortcut = page.getByRole('link', { name: /^Print settings$/i });
-    await shortcut.focus();
+    await toggle.focus();
     await page.keyboard.press('Enter');
-    await expect(toggle).toBeFocused();
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(toggle).toBeInViewport();
+    await page.locator('#tab-svg .maker-studio-rail').getByRole('button', {name:'Colors', exact:true}).click();
     const colors = page.getByRole('button', { name: /^AMS Colors$/i });
     await colors.focus();
     await page.keyboard.press('Tab');

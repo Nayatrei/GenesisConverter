@@ -1,4 +1,4 @@
-import { serializeMagnetPocketConfig } from './magnet-pockets.js?v=r-452a6e18432f1817';
+import { serializeMagnetPocketConfig } from './magnet-pockets.js?v=r-fe78dd4d8d928fe1';
 
 function readControlValue(control, fallback) {
     return control?.value ?? fallback;

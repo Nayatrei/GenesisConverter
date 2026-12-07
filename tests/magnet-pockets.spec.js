@@ -1,5 +1,6 @@
 const fs = require('fs');
 const { test, expect } = require('@playwright/test');
+const { openStudioTool } = require('./helpers/maker-studio');
 
 async function waitForApp(page) {
     await page.goto('/3d-obj');
@@ -245,6 +246,7 @@ test('rectangular pockets auto-rotate, bottom recesses omit pauses, and invalid 
 
 test('shared controls retain settings between 3D and Logo and enable both support bases', async ({ page }) => {
     await waitForApp(page);
+    await openStudioTool(page, 'svg', 'Print');
 
     await expect(page.locator('#obj-magnet-panel')).toBeVisible();
     await expect(page.locator('#obj-magnet-body')).toBeHidden();
@@ -279,6 +281,7 @@ test('shared controls retain settings between 3D and Logo and enable both suppor
     await expect(page.locator('#obj-magnet-height')).toHaveValue('2.5');
     await expect(page.locator('#obj-magnet-count')).toHaveValue('2');
 
+    await openStudioTool(page, 'logo', 'Print');
     await page.locator('[data-magnet-mode="bottom"]').click();
     await expect(page.locator('[data-magnet-mode="bottom"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#obj-magnet-floor-field')).toBeHidden();
@@ -347,6 +350,7 @@ test('Logo preview places hidden pockets, auto-thickens the base, and renders X-
     const baselineHeight = Number.parseFloat(
         await page.locator('#logo-model-size-readout').getAttribute('data-print-height')
     );
+    await openStudioTool(page, 'logo', 'Print');
     await page.locator('.magnet-pocket-switch').click();
 
     await expect(page.locator('#obj-magnet-panel')).toHaveAttribute('data-state', 'ready', {
@@ -397,6 +401,7 @@ test('3D image workflow carves the same shared four-pocket plan', async ({ page 
         buffer: Buffer.from(sourceSvg)
     });
     await expect(page.locator('#obj-preview-placeholder')).toBeHidden({ timeout: 30_000 });
+    await openStudioTool(page, 'svg', 'Print');
     await page.locator('.magnet-pocket-switch').click();
 
     await expect(page.locator('#obj-magnet-panel')).toHaveAttribute('data-state', 'ready', {
@@ -416,6 +421,7 @@ test('oversized Logo pockets block every 3D export until the configuration fits'
     await expect(page.locator('#logo-html-status')).toHaveText(/Preview only/, { timeout: 30_000 });
     await page.locator('#logo-html-render-btn').click();
     await expect(page.locator('#logo-obj-preview-placeholder')).toBeHidden({ timeout: 30_000 });
+    await openStudioTool(page, 'logo', 'Print');
     await page.locator('.magnet-pocket-switch').click();
     await expect(page.locator('#obj-magnet-panel')).toHaveAttribute('data-state', 'ready', {
         timeout: 30_000
@@ -450,6 +456,7 @@ test('magnetized Logo STL keeps the carved base closed and preserves insertion e
     await expect(page.locator('#logo-html-status')).toHaveText(/Preview only/, { timeout: 30_000 });
     await page.locator('#logo-html-render-btn').click();
     await expect(page.locator('#logo-obj-preview-placeholder')).toBeHidden({ timeout: 30_000 });
+    await openStudioTool(page, 'logo', 'Print');
     await page.locator('.magnet-pocket-switch').click();
     await expect(page.locator('#obj-magnet-panel')).toHaveAttribute('data-state', 'ready', {
         timeout: 30_000
@@ -457,6 +464,7 @@ test('magnetized Logo STL keeps the carved base closed and preserves insertion e
 
     const downloads = [];
     page.on('download', (download) => downloads.push(download));
+    await openStudioTool(page, 'logo', 'Export');
     await page.locator('#logo-export-stl-btn').evaluate((button) => {
         const details = button.closest('details');
         if (details) details.open = true;

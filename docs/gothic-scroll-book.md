@@ -12,8 +12,8 @@ the converter engines keep their existing behavior.
 - Character: warm, exact, and editorial.
 - World: an artisan's binding and working sheets.
 - Moments: PDF's live size comparison and the Bambu build plate.
-- Signature: chapter number above the heading; a gold rule and real route link
-  at the turn to the next folio.
+- Signature: chapter number above the heading; the existing top navigation is
+  the only chapter switcher. The footer is for company links.
 
 The PDF compression page uses one reading order: source, live measured sizes,
 download, and optional settings. The source shows the original byte count as
@@ -31,8 +31,8 @@ Apple Design for input, feedback, and motion. Unslop is by Damir Sokolovsky
 
 | Chapter | Work area |
 | --- | --- |
-| Bambu 3D | Model-first camera, explicit model/bed framing, print check and download before the detailed metrics. |
-| Logo | Source mode and live source preview, with presets and editing next to them on desktop and below them on narrow screens. |
+| Bambu 3D | Source strip and model-first canvas. Source, Print, Colors, and Export open one inspector at a time without moving the left rail. |
+| Logo | The same model-first layout. Type edits the logo and contains printable presets and Advanced HTML; use Source to switch to an image. |
 | Raster | A single image intake; an aspect-aware canvas and adjacent output/adjustment controls, stacked on mobile. |
 | Bulk | Folder selection and usable pre-sets before import, then a size estimate immediately next to the ZIP action. |
 | PDF | One chooser per task; document order, ranges, and finishing stay editable. Combine offers a jump between selected pages and export settings without changing the document or opening the on-screen keyboard. |
@@ -40,9 +40,12 @@ Apple Design for input, feedback, and motion. Unslop is by Damir Sokolovsky
 
 Plain wheel and vertical touch inputs scroll the page over a 3D canvas.
 3D gestures is explicit; the surrounding buttons also orbit and zoom without
-enabling it. Escape or moving outside the camera area exits gesture mode.
-Collapsed print panels are inert. The Print settings link opens the section
-and focuses its visible button without moving through hidden inputs.
+enabling it. Escape exits gesture mode before it closes a settings panel.
+Opening a tool moves keyboard focus to its title; closing it returns focus to
+the same rail button. On desktop the rail and the single inspector stay beside
+the viewer, with long settings scrolling within the inspector. Narrow screens
+use a horizontal sticky rail and disclose the inspector below the viewer; no
+settings panel covers the model. Closed controls are not in the tab order.
 
 Only the destination intake handles a drop. OCR and other PDF file inputs
 do not replace a Raster or Annotate image, and switching tools does not
@@ -60,8 +63,9 @@ discard that image or its undo history. Bulk continues to use Choose Folder.
 
 The source stage reuses the existing file input, drop targets, and URL field.
 After import, the actual canvas and its toolbar replace the decorative stage.
-Print checks, Update 3D Model, and Download AMS-ready 3MF follow the canvas.
-The same page includes the detailed AMS settings and alternate export options.
+View original uses the same canvas area rather than creating a second preview
+column. Print status, Update 3D, and Download AMS-ready 3MF follow the canvas.
+Detailed AMS settings and alternate formats remain one click away on the rail.
 
 ## ImageGen prompts
 

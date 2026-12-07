@@ -27,6 +27,11 @@ async function uploadSign(page) {
     await expect(page.locator('#layer-stack-list .layer-stack-item')).toHaveCount(2);
 }
 
+async function openPrint(page, tab = 'svg') {
+    const button = page.locator(`#tab-${tab} .maker-studio-rail`).getByRole('button', { name: 'Print', exact: true });
+    if (await button.getAttribute('aria-expanded') !== 'true') await button.click();
+}
+
 test('AMS-first UI defaults to a thin raised color surface', async ({ page }) => {
     await page.goto('/3d-obj');
 
@@ -55,6 +60,7 @@ test('AMS-first UI defaults to a thin raised color surface', async ({ page }) =>
 test('AMS print style presets update both base and color geometry', async ({ page }) => {
     await page.goto('/3d-obj');
     await uploadSign(page);
+    await openPrint(page);
 
     await page.locator('#obj-ams-print-style').selectOption('full-depth');
     await expect(page.locator('#obj-preview-canvas')).toHaveAttribute('data-ams-print-style', 'full-depth', { timeout: 30_000 });
@@ -73,6 +79,7 @@ test('AMS print style presets update both base and color geometry', async ({ pag
 test('face-down style keeps its required base enabled', async ({ page }) => {
     await page.goto('/3d-obj');
     await uploadSign(page);
+    await openPrint(page);
 
     await page.locator('#obj-ams-print-style').selectOption('face-down');
     await expect(page.locator('#use-base-layer')).toBeChecked();
@@ -85,6 +92,7 @@ test('face-down style keeps its required base enabled', async ({ page }) => {
 test('Face on Bed reports an incompatible bezel and applies when the conflict is removed', async ({ page }) => {
     await page.goto('/3d-obj');
     await uploadSign(page);
+    await openPrint(page);
 
     await page.locator('#obj-bezel').selectOption('low');
     await page.locator('#obj-face-down-toggle').click();
@@ -121,6 +129,7 @@ test('Face on Bed shortcut makes every color coplanar and restores the prior sty
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
     await expect(toggle.locator('[data-face-down-state]')).toHaveText('Off');
 
+    await openPrint(page);
     await page.locator('#obj-ams-print-style').selectOption('full-depth');
     await expect(page.locator('#obj-preview-canvas')).toHaveAttribute('data-ams-print-style', 'full-depth', { timeout: 30_000 });
 

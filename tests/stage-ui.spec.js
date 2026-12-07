@@ -85,27 +85,29 @@ test('closing Bambu source does not disable Raster or Annotate intake', async ({
     await expect(page.locator('#sidebar-import-content')).toHaveAttribute('inert', '');
 });
 
-test('Home is the cover and its six folios advance with real links and preserve history', async ({ page }) => {
+test('Home is the cover and the top navigation reaches all six folios with history', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('.codex-cover-art')).toBeVisible();
     await expect(page.locator('.folio-book')).toHaveCount(0);
     await page.getByRole('navigation', { name: 'Contents', exact: true }).getByRole('link', { name: 'Bambu 3D', exact: true }).click();
     const routes = ['/3d-obj', '/logo', '/raster', '/bulk', '/pdf', '/annotate'];
-    const next = page.getByRole('navigation', { name: 'Chapter navigation' }).getByRole('link', { name: /^Next/ });
+    const navigation = page.getByRole('navigation', { name: 'Main navigation' });
+    const navTabs = ['Bambu 3D', 'Logo', 'Raster', 'Bulk', 'PDF', 'Annotate'];
     for (const [index, route] of routes.entries()) {
         await expect(page).toHaveURL(url => url.pathname === route);
         await expect(page.locator('.folio-book')).toHaveCSS('background-image', /folio-parchment\.webp/);
         await expect(page.locator('[data-case-chapter]')).toHaveText(`Chapter 0${index + 1}`);
         await expect(page.locator('.codex-cover-art')).toHaveCount(0);
         if (index + 1 === routes.length) break;
+        const next = navigation.getByRole('link', { name: navTabs[index + 1], exact: true });
         await expect(next).toHaveAttribute('href', routes[index + 1]);
         await next.click();
         await expect(page.locator('[data-case-title]')).toBeFocused();
     }
-    await expect(page.locator('[data-next-chapter]')).toBeHidden();
+    await expect(page.getByRole('navigation', { name: 'Chapter navigation' })).toHaveCount(0);
     await page.goBack();
     await expect(page.locator('[data-case-chapter]')).toHaveText('Chapter 05');
-    await expect(next).toHaveAttribute('href', '/annotate');
+    await expect(navigation.getByRole('link', { name: 'PDF', exact: true })).toHaveAttribute('aria-current', 'page');
 });
 
 test('Annotate keeps empty states and tool options hidden, then draws and exports PNG', async ({ page }) => {
@@ -173,6 +175,7 @@ test('3D export actions are readable inside the main workflow', async ({ page })
     await page.goto('/3d-obj');
     for (const tab of ['svg', 'logo']) {
         await page.locator(`.segmented-control-tab[data-tab="${tab}"]`).click();
+        await page.locator(`#tab-${tab} .maker-studio-rail`).getByRole('button', { name: 'Export', exact: true }).click();
         const layout = await page.locator(`main [data-tab-footer="${tab}"]`).evaluate(footer => {
             const group = footer.querySelector('.export-recommended-group');
             return {

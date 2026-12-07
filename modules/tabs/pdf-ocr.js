@@ -29,10 +29,10 @@ let tesseractPromise = null;
 
 async function getPdfJs() {
     if (!pdfJsPromise) {
-        pdfJsPromise = import('../../vendor/pdfjs/pdf.min.mjs?v=r-452a6e18432f1817')
+        pdfJsPromise = import('../../vendor/pdfjs/pdf.min.mjs?v=r-fe78dd4d8d928fe1')
             .then((pdfjs) => {
                 pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-                    '../../vendor/pdfjs/pdf.worker.min.mjs?v=r-452a6e18432f1817',
+                    '../../vendor/pdfjs/pdf.worker.min.mjs?v=r-fe78dd4d8d928fe1',
                     import.meta.url
                 ).href;
                 return pdfjs;
@@ -47,7 +47,7 @@ async function getPdfJs() {
 
 async function getTesseract() {
     if (!tesseractPromise) {
-        tesseractPromise = import('../../vendor/tesseract/tesseract.esm.min.js?v=r-452a6e18432f1817')
+        tesseractPromise = import('../../vendor/tesseract/tesseract.esm.min.js?v=r-fe78dd4d8d928fe1')
             .catch((error) => {
                 tesseractPromise = null;
                 throw error;
@@ -254,7 +254,7 @@ export function createPdfOcrController({
     async function createWorker(language, logger) {
         const workerOptions = {
             logger,
-            workerPath: new URL('../../vendor/tesseract/worker.min.js?v=r-452a6e18432f1817', import.meta.url).href,
+            workerPath: new URL('../../vendor/tesseract/worker.min.js?v=r-fe78dd4d8d928fe1', import.meta.url).href,
             corePath: OCR_CORE_PATH,
             langPath: OCR_LANG_PATH
         };

@@ -1,5 +1,6 @@
 const fs = require('fs');
 const { test, expect } = require('@playwright/test');
+const { openStudioTool } = require('./helpers/maker-studio');
 
 function buildTwoLayerSignSvg() {
     return `
@@ -27,6 +28,7 @@ async function readPreviewCounts(page) {
 }
 
 async function collectStlDownloads(page) {
+    await openStudioTool(page, 'svg', 'Export');
     const downloads = [];
     const onDownload = (download) => downloads.push(download);
     page.on('download', onDownload);
@@ -193,6 +195,7 @@ test('Send to Bambu reuses the fast height preview without asking for a rebuild'
     });
     await expect(page.locator('#svg-model-size-readout')).toContainText('× 3.6 mm');
 
+    await openStudioTool(page, 'svg', 'Export');
     await page.locator('#svg-bambu-open-btn').click();
     await expect(page.locator('#svg-bambu-progress')).toHaveAttribute('data-state', 'ready', {
         timeout: 30_000

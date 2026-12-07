@@ -23,6 +23,11 @@ function tab(page, name) {
     return page.locator(`.segmented-control-tab[data-tab="${name}"]`);
 }
 
+async function openPrint(page, name) {
+    const button = page.locator(`#tab-${name} .maker-studio-rail`).getByRole('button', { name: 'Print', exact: true });
+    if (await button.getAttribute('aria-expanded') !== 'true') await button.click();
+}
+
 async function waitForAppReady(page) {
     await page.waitForFunction(() => window.__GENESIS_APP_READY__ === true, null, {
         timeout: 60_000
@@ -74,6 +79,7 @@ test('a shared 3D control only writes the active tab objParams', async ({ page }
     await page.goto('/logo');
     await waitForAppReady(page);
     await renderLogoHtmlPreset(page);
+    await openPrint(page, 'logo');
 
     const before = await readObjParams(page);
     expect(before.svg.decimate).toBe(0);
@@ -102,6 +108,7 @@ test('the shared 3D controls repaint from the tab being activated', async ({ pag
     await waitForAppReady(page);
     await page.locator('#file-input').setInputFiles(svgFile('two-color.svg', twoColorSvg()));
     await expect(page.locator('#status-text')).toHaveText('Preview generated!', { timeout: 60_000 });
+    await openPrint(page, 'svg');
 
     await setRangeValue(page.locator('#obj-decimate'), 55);
     await expect(page.locator('#obj-decimate-value')).toHaveText('55');
@@ -111,6 +118,7 @@ test('the shared 3D controls repaint from the tab being activated', async ({ pag
     // on the 3D tab.
     await tab(page, 'logo').click();
     await renderLogoHtmlPreset(page);
+    await openPrint(page, 'logo');
     await expect(page.locator('#obj-decimate')).toHaveValue('0');
     await expect(page.locator('#obj-decimate-value')).toHaveText('0');
     await expect(page.locator('#obj-bezel')).toHaveValue('off');
@@ -151,6 +159,7 @@ test('an AMS print style picked on Logo leaves the 3D tab style untouched', asyn
     await tab(page, 'logo').click();
     await renderLogoHtmlPreset(page);
 
+    await openPrint(page, 'logo');
     await page.locator('#obj-ams-print-style').selectOption('full-depth');
     await expect(page.locator('#logo-obj-preview-canvas')).toHaveAttribute(
         'data-ams-print-style',

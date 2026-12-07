@@ -1,5 +1,6 @@
 const zlib = require('zlib');
 const { test, expect } = require('@playwright/test');
+const { openStudioTool } = require('./helpers/maker-studio');
 
 // Regression cover for "Could not send (geometry) / 3D print validation failed:
 // L1 has 1 non-manifold edge." Two same-colour regions that meet at exactly one
@@ -100,6 +101,7 @@ async function openDiagonalContactModel(page) {
 }
 
 async function prepareBambuTransfer(page) {
+    await openStudioTool(page, 'svg', 'Export');
     const [download] = await Promise.all([
         page.waitForEvent('download', { timeout: 120_000 }),
         page.locator('#svg-bambu-open-btn').click()

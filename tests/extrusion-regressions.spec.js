@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { test, expect } = require('@playwright/test');
+const { openStudioTool } = require('./helpers/maker-studio');
 
 function setRangeValue(locator, value) {
     return locator.evaluate((input, nextValue) => {
@@ -229,6 +230,7 @@ async function saveDownloadBuffer(download, testInfo) {
 async function exportLayerStls(page, buttonSelector, expectedCount) {
     const statusLocator = page.locator('#status-text');
     const button = page.locator(buttonSelector);
+    await openStudioTool(page, buttonSelector.startsWith('#logo-') ? 'logo' : 'svg', 'Export');
     await button.evaluate((exportButton) => {
         const advancedGroup = exportButton.closest('details');
         if (advancedGroup) advancedGroup.open = true;
@@ -533,6 +535,7 @@ test('bezel presets raise the base without changing footprint size or adding lay
         testInfo
     ));
 
+    await openStudioTool(page, 'svg', 'Print');
     await page.locator('#obj-bezel').selectOption('low');
     const lowDownloads = await exportLayerStls(page, '#export-stl-btn', 2);
     const lowBaseMesh = parseBinaryStl(await saveDownloadBuffer(
@@ -540,6 +543,7 @@ test('bezel presets raise the base without changing footprint size or adding lay
         testInfo
     ));
 
+    await openStudioTool(page, 'svg', 'Print');
     await page.locator('#obj-bezel').selectOption('high');
     const highDownloads = await exportLayerStls(page, '#export-stl-btn', 2);
     const highBaseMesh = parseBinaryStl(await saveDownloadBuffer(
@@ -585,6 +589,7 @@ test('bezel clips edge detail inward without breaking the exported meshes', asyn
         testInfo
     ));
 
+    await openStudioTool(page, 'svg', 'Print');
     await page.locator('#obj-bezel').selectOption('low');
     const bezelDownloads = await exportLayerStls(page, '#export-stl-btn', 2);
     const bezelBaseMesh = parseBinaryStl(await saveDownloadBuffer(
@@ -622,6 +627,7 @@ test('tiny models skip bezel cleanly when no printable interior remains', async 
     const offDownloads = await exportLayerStls(page, '#export-stl-btn', 1);
     const offMesh = parseBinaryStl(await saveDownloadBuffer(offDownloads[0], testInfo));
 
+    await openStudioTool(page, 'svg', 'Print');
     await page.locator('#obj-bezel').selectOption('high');
     const highDownloads = await exportLayerStls(page, '#export-stl-btn', 1);
     const highMesh = parseBinaryStl(await saveDownloadBuffer(highDownloads[0], testInfo));

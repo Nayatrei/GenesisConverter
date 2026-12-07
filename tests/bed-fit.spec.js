@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { openStudioTool } = require('./helpers/maker-studio');
 
 function setRangeValue(locator, value) {
     return locator.evaluate((input, nextValue) => {
@@ -46,6 +47,7 @@ test('oversized 3D models auto-fit to the selected Bambu printer bed', async ({ 
     await expect(page.locator('#status-text')).toHaveText('Preview generated!', { timeout: 90_000 });
     await expect(page.locator('#obj-preview-placeholder')).toBeHidden({ timeout: 60_000 });
 
+    await openStudioTool(page, 'svg', 'Print');
     await page.locator('#obj-bed').selectOption('a1');
     await expect(page.locator('#obj-size-readout')).toContainText('Bambu A1', { timeout: 60_000 });
     await setRangeValue(page.locator('#obj-scale'), 200);
@@ -126,6 +128,7 @@ test('auto-fit commits the finished preview snapshot before Bambu preparation', 
     await expect(page.locator('#obj-size-readout')).toContainText('auto-fit to Bambu X1/X1C');
     expect(Number(await page.locator('#obj-scale').inputValue())).toBeLessThan(200);
 
+    await openStudioTool(page, 'svg', 'Export');
     await page.locator('#svg-bambu-open-btn').click();
     await expect(page.locator('#svg-bambu-progress')).toHaveAttribute('data-state', 'ready', {
         timeout: 30_000

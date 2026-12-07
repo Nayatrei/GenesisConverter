@@ -437,6 +437,7 @@ export function createElements() {
                 printOrientationNote: document.getElementById('logo-obj-print-orientation-note'),
                 objFaceDownToggle: document.getElementById('logo-obj-face-down-toggle'),
                 objBuildPlateToggle: document.getElementById('logo-obj-build-plate-toggle'),
+                objFitModelView: document.getElementById('logo-obj-fit-model-view'),
                 objFitView: document.getElementById('logo-obj-fit-view'),
                 objRecenter: document.getElementById('logo-obj-recenter'),
                 objTargetLock: document.getElementById('logo-obj-target-lock'),
