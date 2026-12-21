@@ -1,4 +1,4 @@
-import { createZipFile } from '../export3d.js?v=r-66423217c90800fb';
+import { createZipFile } from '../export3d.js?v=r-387c64977f0258f8';
 import {
     canvasToBlobAsync,
     estimateSizeBytes,
@@ -16,7 +16,7 @@ import {
     loadImageElementFromFile,
     sanitizeFileComponent,
     supportsAlphaForFormat
-} from '../raster-utils.js?v=r-66423217c90800fb';
+} from '../raster-utils.js?v=r-387c64977f0258f8';
 import {
     ADJUSTMENT_KEYS,
     ADJUSTMENT_RANGES,
@@ -28,7 +28,7 @@ import {
     isNeutralAdjustments,
     matchFilterPreset,
     normalizeAdjustments
-} from '../shared/image-adjust.js?v=r-66423217c90800fb';
+} from '../shared/image-adjust.js?v=r-387c64977f0258f8';
 
 // ── Export formats ─────────────────────────────────────────────────────────
 // WEBP is wrapped locally rather than pushed into raster-utils.js, matching the
@@ -127,7 +127,7 @@ let heicModulePromise = null;
 function loadHeicModule() {
     if (!heicModulePromise) {
         // A failed load clears the cache so a later batch can retry.
-        heicModulePromise = import('../shared/heic.js?v=r-66423217c90800fb')
+        heicModulePromise = import('../shared/heic.js?v=r-387c64977f0258f8')
             .catch((error) => {
                 heicModulePromise = null;
                 throw error;
@@ -1411,7 +1411,9 @@ export function createBulkTabController({
             if (!entries.length) return null;
             return {
                 files: entries.map((entry) => entry.file),
-                data: { paths: entries.map((entry) => getBulkRelativePath(entry.file) || entry.relativePath || '') }
+                // Only a real folder path: iOS and plain multi-select leave it
+                // empty, and a bare file name would become the folder label.
+                data: { paths: entries.map((entry) => entry.file.webkitRelativePath || '') }
             };
         },
         async restore({ files, data }) {

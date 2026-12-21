@@ -5,7 +5,7 @@ import {
     PDF_IMAGE_EXPORT_MAX_TOTAL_BYTES,
     sanitizePdfFilename,
     validatePdfImageExportPlan
-} from './pdf-utils.js?v=r-66423217c90800fb';
+} from './pdf-utils.js?v=r-387c64977f0258f8';
 import {
     canvasToBlobAsync,
     estimateSizeBytes,
@@ -13,11 +13,11 @@ import {
     formatBytes,
     getRasterExtension,
     sanitizeFileComponent
-} from '../raster-utils.js?v=r-66423217c90800fb';
-import { createZipFile } from '../export3d.js?v=r-66423217c90800fb';
-import { createImageToPdfController } from './pdf-image-to-pdf.js?v=r-66423217c90800fb';
-import { createPdfOcrController } from './pdf-ocr.js?v=r-66423217c90800fb';
-import { createPdfCompressionController } from './pdf-compress-ui.js?v=r-66423217c90800fb';
+} from '../raster-utils.js?v=r-387c64977f0258f8';
+import { createZipFile } from '../export3d.js?v=r-387c64977f0258f8';
+import { createImageToPdfController } from './pdf-image-to-pdf.js?v=r-387c64977f0258f8';
+import { createPdfOcrController } from './pdf-ocr.js?v=r-387c64977f0258f8';
+import { createPdfCompressionController } from './pdf-compress-ui.js?v=r-387c64977f0258f8';
 
 let pdfLibPromise = null;
 let pdfJsPromise = null;
@@ -60,16 +60,16 @@ async function exportCanvasToImageBlob(canvas, format) {
 
 async function getPdfLib() {
     if (!pdfLibPromise) {
-        pdfLibPromise = import('../../vendor/pdf-lib/pdf-lib.esm.min.js?v=r-66423217c90800fb');
+        pdfLibPromise = import('../../vendor/pdf-lib/pdf-lib.esm.min.js?v=r-387c64977f0258f8');
     }
     return pdfLibPromise;
 }
 
 async function getPdfJs() {
     if (!pdfJsPromise) {
-        pdfJsPromise = import('../../vendor/pdfjs/pdf.min.mjs?v=r-66423217c90800fb').then((pdfjs) => {
+        pdfJsPromise = import('../../vendor/pdfjs/pdf.min.mjs?v=r-387c64977f0258f8').then((pdfjs) => {
             pdfjs.GlobalWorkerOptions.workerSrc =
-                new URL('../../vendor/pdfjs/pdf.worker.min.mjs?v=r-66423217c90800fb', import.meta.url).href;
+                new URL('../../vendor/pdfjs/pdf.worker.min.mjs?v=r-387c64977f0258f8', import.meta.url).href;
             return pdfjs;
         });
     }

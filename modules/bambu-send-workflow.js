@@ -2,11 +2,11 @@ import {
     launchBambuStudio,
     probeBambuTransferBackend,
     publishBambuProject
-} from './bambu-bridge.js?v=r-66423217c90800fb';
+} from './bambu-bridge.js?v=r-387c64977f0258f8';
 import {
     createBambuSendProgress,
     waitForBrowserPaint
-} from './shared/bambu-send-progress.js?v=r-66423217c90800fb';
+} from './shared/bambu-send-progress.js?v=r-387c64977f0258f8';
 
 const THREE_MF_BLOB_TYPE = 'model/3mf';
 

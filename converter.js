@@ -1,9 +1,9 @@
-import { createAnnotateTabController } from './modules/tabs/annotate-tab.js?v=r-66423217c90800fb';
-import { createBulkTabController } from './modules/tabs/bulk-tab.js?v=r-66423217c90800fb';
-import { createRasterTabController } from './modules/tabs/raster-tab.js?v=r-66423217c90800fb';
-import { createSvgTabController } from './modules/tabs/svg-tab.js?v=r-66423217c90800fb';
-import { createLogoTabController } from './modules/tabs/logo-tab.js?v=r-66423217c90800fb';
-import { createPdfTabController } from './modules/tabs/pdf-tab.js?v=r-66423217c90800fb';
+import { createAnnotateTabController } from './modules/tabs/annotate-tab.js?v=r-387c64977f0258f8';
+import { createBulkTabController } from './modules/tabs/bulk-tab.js?v=r-387c64977f0258f8';
+import { createRasterTabController } from './modules/tabs/raster-tab.js?v=r-387c64977f0258f8';
+import { createSvgTabController } from './modules/tabs/svg-tab.js?v=r-387c64977f0258f8';
+import { createLogoTabController } from './modules/tabs/logo-tab.js?v=r-387c64977f0258f8';
+import { createPdfTabController } from './modules/tabs/pdf-tab.js?v=r-387c64977f0258f8';
 import {
     getDataUrlSize,
     getFileStem,
@@ -11,17 +11,17 @@ import {
     IMPORTABLE_IMAGE_PROMPT,
     isImportableImageFile,
     normalizeImageBlob
-} from './modules/raster-utils.js?v=r-66423217c90800fb';
+} from './modules/raster-utils.js?v=r-387c64977f0258f8';
 // Only the classifier is imported eagerly — it is a few string checks. The
 // ~1.4 MB libheif WebAssembly build behind decodeHeicToBlob stays unloaded
 // until the HEIC branch below actually asks for it.
-import { isHeicFile } from './modules/shared/heic.js?v=r-66423217c90800fb';
-import { createElements } from './modules/app-elements.js?v=r-66423217c90800fb';
-import { createState } from './modules/app-state.js?v=r-66423217c90800fb';
-import { applyTabCase } from './modules/tab-cases.js?v=r-66423217c90800fb';
-import { bindMagnetPocketControls } from './modules/shared/magnet-pocket-controls.js?v=r-66423217c90800fb';
-import { createSourceDisclosure, mountStageLayout } from './modules/stage-layout.js?v=r-66423217c90800fb';
-import { mountMakerStudios } from './modules/maker-studio-layout.js?v=r-66423217c90800fb';
+import { isHeicFile } from './modules/shared/heic.js?v=r-387c64977f0258f8';
+import { createElements } from './modules/app-elements.js?v=r-387c64977f0258f8';
+import { createState } from './modules/app-state.js?v=r-387c64977f0258f8';
+import { applyTabCase } from './modules/tab-cases.js?v=r-387c64977f0258f8';
+import { bindMagnetPocketControls } from './modules/shared/magnet-pocket-controls.js?v=r-387c64977f0258f8';
+import { createSourceDisclosure, mountStageLayout } from './modules/stage-layout.js?v=r-387c64977f0258f8';
+import { mountMakerStudios } from './modules/maker-studio-layout.js?v=r-387c64977f0258f8';
 
 async function loadTabPartials() {
     const appVersion = window.__GENESIS_APP_VERSION__
@@ -502,7 +502,7 @@ async function initializeApplication() {
     // is never downloaded by visitors who only import PNG/JPG.
     async function convertHeicForImport(file, updateImportProgress, progress = 0.08) {
         updateImportProgress(progress, `Converting ${file.name || 'image'} from HEIC`);
-        const { decodeHeicToBlob } = await import('./modules/shared/heic.js?v=r-66423217c90800fb');
+        const { decodeHeicToBlob } = await import('./modules/shared/heic.js?v=r-387c64977f0258f8');
         const pngBlob = await decodeHeicToBlob(file, 'image/png');
         const pngName = `${getFileStem(file.name || 'image')}.png`;
         return new File([pngBlob], pngName, { type: 'image/png' });
@@ -564,7 +564,6 @@ async function initializeApplication() {
         elements.statusText.textContent = 'Fetching image...';
         try {
             let dataUrl;
-            let fetchedFile = null;
             if (url.startsWith('data:')) {
                 dataUrl = url;
                 updateImportProgress(0.75, 'Reading pasted image');
@@ -575,7 +574,6 @@ async function initializeApplication() {
                     }),
                     displayName
                 );
-                fetchedFile = new File([blob], displayName, { type: blob.type });
                 if (isHeicFile({ name: displayName, type: blob.type })) {
                     blob = await convertHeicForImport(
                         new File([blob], displayName, { type: blob.type || 'image/heic' }),
@@ -594,7 +592,9 @@ async function initializeApplication() {
             await validateImageSource(dataUrl);
             updateImportProgress(0.98, `Rendering ${displayName}`);
             loadImage(dataUrl, displayName);
-            rememberRestorableSource(fetchedFile);
+            // Do not hold a second in-memory copy of fetched bytes for the page's
+            // lifetime; Genesis ID rebuilds the file from the source image instead.
+            rememberRestorableSource(null);
             elements.statusText.textContent = `${displayName} loaded.`;
         } catch (error) {
             console.error('URL load error:', error);
