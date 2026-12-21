@@ -12,6 +12,18 @@
     const NOTICE_KEY = 'genesis:id:notice:v1';
     const RETRY_KEY = 'genesis:id:retry:v1';
     const RETRY_SIGNAL_TTL_MS = 60 * 1000;
+    // Names the IndexedDB entry (the pending state) whose files the returning
+    // page should restore. The files themselves never enter Web Storage.
+    const RESTORE_KEY = 'genesis:id:restore:v1';
+    // Work preservation: the tool's original input files are kept in this
+    // origin's IndexedDB only for the round trip to Genesis ID, keyed by the
+    // pending state, and removed on restore, callback error, or expiry.
+    const WORK_DB_NAME = 'genesis-id-work';
+    const WORK_STORE = 'entries';
+    const WORK_MAX_BYTES = 50 * 1024 * 1024;
+    const WORK_RESTORE_WAIT_MS = 30 * 1000;
+    const WORK_PROVIDER_ID = /^[a-z0-9-]{1,40}$/u;
+    const RESTORE_FAILED = 'Files you added could not be restored. Please add them again.';
     const NOTICES = Object.freeze({
         cancelled: 'Sign-in was cancelled.',
         incomplete: 'Genesis ID sign-in did not complete.'
@@ -39,6 +51,8 @@
     let transientFailures = 0;
     let widgetNotice = '';
     let retryRequested = false;
+    const workProviders = new Map();
+    let workRestore = null;
 
     // `auth: true` marks a definitive failure: the stored session can never
     // succeed again and must be removed. Everything else is treated as transient.
@@ -432,6 +446,25 @@
         });
     }
 
+    function appendNotice(shell, text, neutral = true) {
+        if (!text) return;
+        const status = document.createElement('small');
+        status.className = neutral ? 'genesis-id-message is-neutral' : 'genesis-id-message';
+        status.setAttribute('role', 'status');
+        status.textContent = text;
+        shell.append(status);
+    }
+
+    function showWidgetNotice(text) {
+        widgetNotice = text;
+        slots.forEach((slot) => {
+            const shell = slot.querySelector('.genesis-id-widget');
+            if (!shell) return;
+            shell.querySelector('.genesis-id-message.is-neutral')?.remove();
+            appendNotice(shell, text);
+        });
+    }
+
     // Without an explicit message the widget shows the one-shot return notice
     // (for example a cancelled sign-in) in a neutral tone.
     function renderDisconnected(slot, message = '') {
@@ -447,19 +480,18 @@
         button.addEventListener('click', () => {
             button.disabled = true;
             widgetNotice = '';
-            void beginConnection().catch((error) => {
+            void beginConnection().then((started) => {
+                if (started !== false) return;
+                // The user chose to stay with the files they added.
+                button.disabled = false;
+                button.focus({ preventScroll: true });
+            }).catch((error) => {
                 button.disabled = false;
                 renderDisconnected(slot, error instanceof Error ? error.message : 'Could not start the Genesis ID connection.');
             });
         });
         shell.append(button);
-        if (text) {
-            const status = document.createElement('small');
-            status.className = neutral ? 'genesis-id-message is-neutral' : 'genesis-id-message';
-            status.setAttribute('role', 'status');
-            status.textContent = text;
-            shell.append(status);
-        }
+        appendNotice(shell, text, neutral);
         slot.append(shell);
     }
 
@@ -533,6 +565,7 @@
             if (opening) void refreshAccount();
         });
         shell.append(trigger, menu);
+        appendNotice(shell, note ? '' : widgetNotice);
         slot.append(shell);
         // Decide at commit time, not request start: never steal focus back from another tool.
         if (focusSelector) slot.querySelector(focusSelector)?.focus({ preventScroll: true });
@@ -626,7 +659,7 @@
                     // Navigating before the load event can replace this history
                     // entry; wait so Back from the portal returns here.
                     await documentLoaded();
-                    await beginConnection();
+                    if (await beginConnection() === false) slots.forEach((slot) => renderDisconnected(slot));
                     return;
                 } catch (error) {
                     slots.forEach((slot) => renderDisconnected(
@@ -661,6 +694,294 @@
         retryRequested = Number.isFinite(retryAt)
             && retryAt <= Date.now() + 5000
             && Date.now() - retryAt <= RETRY_SIGNAL_TTL_MS;
+        const restoreKey = takeSessionValue(RESTORE_KEY);
+        if (restoreKey) void resumePreservedWork(restoreKey);
+        else resumeWorkAfterHistoryReload();
+    }
+
+    // Back from the portal without the back/forward cache reloads the page, so
+    // its files are gone; restore the copy saved for the abandoned attempt.
+    function resumeWorkAfterHistoryReload() {
+        let navigationType = '';
+        try {
+            navigationType = global.performance?.getEntriesByType?.('navigation')?.[0]?.type || '';
+        } catch {
+            return;
+        }
+        if (navigationType !== 'back_forward') return;
+        const pending = readJsonStorage(PENDING_KEY);
+        if (!pending?.preservedWork || typeof pending.state !== 'string') return;
+        const here = safeReturnTo(`${global.location.pathname}${global.location.search}${global.location.hash}`);
+        if (pending.returnTo !== here) return;
+        try {
+            writeJsonStorage(PENDING_KEY, { ...pending, preservedWork: false });
+        } catch {
+            return;
+        }
+        void resumePreservedWork(pending.state);
+    }
+
+    // ---- Work preservation -------------------------------------------------
+    //
+    // Connecting leaves the page, so a tool that holds user files registers a
+    // provider:
+    //   GenesisId.registerWorkProvider(id, {
+    //       hasWork(): boolean,                       // synchronous
+    //       snapshot(): Promise<{ files: File[], data?: cloneable } | null>,
+    //       restore({ files, data }): Promise<void> | void
+    //   })
+    // snapshot() returns null when the work cannot be preserved. If every
+    // provider with work can be preserved within WORK_MAX_BYTES, its files go to
+    // IndexedDB for the round trip and are fed back through restore() on the
+    // returning page. Otherwise the user confirms leaving first.
+
+    function registerWorkProvider(id, provider) {
+        if (
+            typeof id !== 'string' || !WORK_PROVIDER_ID.test(id)
+            || typeof provider?.hasWork !== 'function'
+            || typeof provider?.snapshot !== 'function'
+            || typeof provider?.restore !== 'function'
+        ) throw new Error('Genesis ID work provider is invalid.');
+        workProviders.set(id, provider);
+        flushWorkRestore();
+        return () => {
+            if (workProviders.get(id) === provider) workProviders.delete(id);
+        };
+    }
+
+    function providersWithWork() {
+        return [...workProviders].filter(([, provider]) => {
+            try {
+                return provider.hasWork() === true;
+            } catch {
+                return true;
+            }
+        });
+    }
+
+    function isFreshWork(record) {
+        return Number.isFinite(record?.createdAt)
+            && record.createdAt <= Date.now() + 5000
+            && Date.now() - record.createdAt <= PENDING_TTL_MS;
+    }
+
+    function openWorkDb() {
+        return new Promise((resolve, reject) => {
+            if (!global.indexedDB) {
+                reject(new Error('IndexedDB is unavailable.'));
+                return;
+            }
+            const request = global.indexedDB.open(WORK_DB_NAME, 1);
+            request.onupgradeneeded = () => {
+                if (!request.result.objectStoreNames.contains(WORK_STORE)) request.result.createObjectStore(WORK_STORE);
+            };
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error || new Error('IndexedDB could not be opened.'));
+            request.onblocked = () => reject(new Error('IndexedDB is blocked.'));
+        });
+    }
+
+    async function withWorkStore(mode, operate) {
+        const db = await openWorkDb();
+        try {
+            return await new Promise((resolve, reject) => {
+                const transaction = db.transaction(WORK_STORE, mode);
+                let result;
+                transaction.oncomplete = () => resolve(result);
+                transaction.onerror = () => reject(transaction.error || new Error('Work storage failed.'));
+                transaction.onabort = () => reject(transaction.error || new Error('Work storage was aborted.'));
+                operate(transaction.objectStore(WORK_STORE), (value) => { result = value; });
+            });
+        } finally {
+            db.close();
+        }
+    }
+
+    async function workDbMayExist() {
+        if (!global.indexedDB) return false;
+        if (typeof global.indexedDB.databases !== 'function') return true;
+        try {
+            return (await global.indexedDB.databases()).some((database) => database.name === WORK_DB_NAME);
+        } catch {
+            return true;
+        }
+    }
+
+    function putWork(key, record) {
+        return withWorkStore('readwrite', (store) => { store.put(record, key); });
+    }
+
+    async function deleteWork(key) {
+        if (typeof key !== 'string' || !key || !await workDbMayExist()) return;
+        await withWorkStore('readwrite', (store) => { store.delete(key); });
+    }
+
+    // Reads and deletes in one transaction: the files then live only in memory.
+    async function takeWork(key) {
+        if (typeof key !== 'string' || !key || !await workDbMayExist()) return null;
+        return withWorkStore('readwrite', (store, setResult) => {
+            const request = store.get(key);
+            request.onsuccess = () => {
+                setResult(request.result ?? null);
+                store.delete(key);
+            };
+        });
+    }
+
+    async function sweepExpiredWork() {
+        if (!await workDbMayExist()) return;
+        await withWorkStore('readwrite', (store) => {
+            const request = store.openCursor();
+            request.onsuccess = () => {
+                const cursor = request.result;
+                if (!cursor) return;
+                if (!isFreshWork(cursor.value)) cursor.delete();
+                cursor.continue();
+            };
+        });
+    }
+
+    async function snapshotWork(active) {
+        const entries = [];
+        let bytes = 0;
+        for (const [id, provider] of active) {
+            const snapshot = await provider.snapshot();
+            const files = snapshot?.files;
+            if (!Array.isArray(files) || !files.length || !files.every((file) => file instanceof Blob)) return null;
+            bytes += files.reduce((sum, file) => sum + file.size, 0);
+            if (bytes > WORK_MAX_BYTES) return null;
+            entries.push({ id, files, data: snapshot.data ?? null });
+        }
+        return entries;
+    }
+
+    let activeConfirm = null;
+
+    function confirmReload() {
+        if (activeConfirm) return activeConfirm;
+        activeConfirm = new Promise((resolve) => {
+            const dialog = document.createElement('dialog');
+            if (typeof dialog.showModal !== 'function') {
+                resolve(global.confirm('Connecting Genesis ID reloads this page. Files you added will need to be added again.'));
+                return;
+            }
+            dialog.className = 'genesis-id-confirm';
+            dialog.dataset.genesisIdConfirm = '';
+            dialog.setAttribute('aria-labelledby', 'genesis-id-confirm-title');
+            dialog.setAttribute('aria-describedby', 'genesis-id-confirm-detail');
+            const title = document.createElement('h2');
+            title.id = 'genesis-id-confirm-title';
+            title.textContent = 'Connecting Genesis ID reloads this page.';
+            const detail = document.createElement('p');
+            detail.id = 'genesis-id-confirm-detail';
+            detail.textContent = 'Files you added will need to be added again.';
+            const actions = document.createElement('div');
+            actions.className = 'genesis-id-confirm-actions';
+            const stay = document.createElement('button');
+            stay.type = 'button';
+            stay.dataset.genesisIdConfirmStay = '';
+            stay.textContent = 'Stay';
+            const proceed = document.createElement('button');
+            proceed.type = 'button';
+            proceed.dataset.genesisIdConfirmContinue = '';
+            proceed.textContent = 'Continue';
+            actions.append(stay, proceed);
+            dialog.append(title, detail, actions);
+            const finish = (result) => {
+                if (dialog.open) dialog.close();
+                dialog.remove();
+                resolve(result);
+            };
+            stay.addEventListener('click', () => finish(false));
+            proceed.addEventListener('click', () => finish(true));
+            // Escape keeps the user's work.
+            dialog.addEventListener('cancel', (event) => {
+                event.preventDefault();
+                finish(false);
+            });
+            document.body.append(dialog);
+            dialog.showModal();
+            stay.focus();
+        }).finally(() => { activeConfirm = null; });
+        return activeConfirm;
+    }
+
+    // Returns whether to continue and whether files were preserved under `key`.
+    async function preserveWork(key) {
+        const active = providersWithWork();
+        if (!active.length) return { proceed: true, preserved: false };
+        let entries = null;
+        try {
+            entries = await snapshotWork(active);
+        } catch {
+            entries = null;
+        }
+        if (entries) {
+            try {
+                await putWork(key, { schemaVersion: 1, createdAt: Date.now(), entries });
+                return { proceed: true, preserved: true };
+            } catch {
+                await deleteWork(key).catch(() => {});
+            }
+        }
+        return { proceed: await confirmReload(), preserved: false };
+    }
+
+    async function discardPendingWork() {
+        const pending = readJsonStorage(PENDING_KEY);
+        if (!pending?.preservedWork || typeof pending.state !== 'string') return;
+        await deleteWork(pending.state).catch(() => {});
+        try {
+            writeJsonStorage(PENDING_KEY, { ...pending, preservedWork: false });
+        } catch {
+            // The pending transaction stays valid; only its work entry is gone.
+        }
+    }
+
+    async function resumePreservedWork(key) {
+        let record = null;
+        try {
+            record = await takeWork(key);
+        } catch {
+            record = null;
+        }
+        if (!record) return;
+        if (!isFreshWork(record) || !Array.isArray(record.entries)) {
+            showWidgetNotice(RESTORE_FAILED);
+            return;
+        }
+        workRestore = {
+            entries: record.entries.filter((entry) => typeof entry?.id === 'string' && Array.isArray(entry.files)),
+            timer: setTimeout(() => {
+                // No tool on this page claimed the files; drop them from memory.
+                if (workRestore?.entries.length) showWidgetNotice(RESTORE_FAILED);
+                workRestore = null;
+            }, WORK_RESTORE_WAIT_MS)
+        };
+        flushWorkRestore();
+    }
+
+    function flushWorkRestore() {
+        if (!workRestore) return;
+        const remaining = [];
+        for (const entry of workRestore.entries) {
+            const provider = workProviders.get(entry.id);
+            if (!provider) {
+                remaining.push(entry);
+                continue;
+            }
+            // Restore after the registering call stack, through the tool's own input path.
+            setTimeout(() => {
+                Promise.resolve()
+                    .then(() => provider.restore({ files: entry.files, data: entry.data }))
+                    .catch(() => showWidgetNotice(RESTORE_FAILED));
+            }, 0);
+        }
+        workRestore.entries = remaining;
+        if (!remaining.length) {
+            clearTimeout(workRestore.timer);
+            workRestore = null;
+        }
     }
 
     function requestAccountChooser() {
@@ -686,15 +1007,25 @@
         const state = randomValue(32);
         const verifier = randomValue(PKCE_VERIFIER_BYTES);
         const challenge = await pkceChallenge(verifier);
-        writeJsonStorage(PENDING_KEY, {
-            schemaVersion: 1,
-            appId: config.appId,
-            callbackUri: config.callbackUri,
-            state,
-            verifier,
-            returnTo: safeReturnTo(returnTo),
-            createdAt: Date.now()
-        });
+        // A previous, abandoned attempt must not leave its files behind.
+        await discardPendingWork();
+        const work = await preserveWork(state);
+        if (!work.proceed) return false;
+        try {
+            writeJsonStorage(PENDING_KEY, {
+                schemaVersion: 1,
+                appId: config.appId,
+                callbackUri: config.callbackUri,
+                state,
+                verifier,
+                returnTo: safeReturnTo(returnTo),
+                preservedWork: work.preserved,
+                createdAt: Date.now()
+            });
+        } catch (error) {
+            if (work.preserved) await deleteWork(state).catch(() => {});
+            throw error;
+        }
         const authorize = new URL('/login', config.identityOrigin);
         authorize.searchParams.set('app_id', config.appId);
         authorize.searchParams.set('redirect_uri', config.callbackUri);
@@ -704,6 +1035,7 @@
         // Older portals ignore unknown parameters, so this is safe in any deploy order.
         if (consumeAccountChooser()) authorize.searchParams.set('prompt', 'select_account');
         global.location.assign(authorize.toString());
+        return true;
     }
 
     function sameText(left, right) {
@@ -757,11 +1089,22 @@
         // callback can send the user back to where they started.
         const returnTo = pending ? safeReturnTo(pending.returnTo) : '/';
         const stateMatches = Boolean(pending) && sameText(pending.state, state);
-        const failure = (message) => new GenesisIdError(message, { returnTo, canRetry: Boolean(pending) });
+        const hasWork = Boolean(pending?.preservedWork);
+        // A failed callback never keeps preserved files: delete them before failing.
+        const failure = async (message) => {
+            if (hasWork) await deleteWork(pending.state).catch(() => {});
+            return new GenesisIdError(message, { returnTo, canRetry: Boolean(pending) });
+        };
+        const restoreWorkOnReturn = () => {
+            if (hasWork) writeSessionValue(RESTORE_KEY, pending.state);
+        };
 
         if (providerError !== null) {
-            if (!stateMatches) throw failure(INVALID_CALLBACK);
+            if (!stateMatches) throw await failure(INVALID_CALLBACK);
             writeSessionValue(NOTICE_KEY, providerError === 'access_denied' ? 'cancelled' : 'incomplete');
+            // Cancelling sign-in should not cost the user their files.
+            if (isPendingFresh(pending)) restoreWorkOnReturn();
+            else if (hasWork) await deleteWork(pending.state).catch(() => {});
             return returnTo;
         }
         if (
@@ -771,7 +1114,7 @@
             || pending.verifier.length > 128
             || !isPendingFresh(pending)
             || !/^[A-Za-z0-9_-]{40,100}$/.test(code)
-        ) throw failure(INVALID_CALLBACK);
+        ) throw await failure(INVALID_CALLBACK);
 
         try {
             const response = await fetch(`${config.identityOrigin}/api/v1/auth/sso/exchange`, {
@@ -794,8 +1137,9 @@
             const session = await exchangeFirebaseCustomToken(grant.firebaseCustomToken);
             storeCurrentSession(snapshot, session);
         } catch (error) {
-            throw failure(callbackFailureMessage(error));
+            throw await failure(callbackFailureMessage(error));
         }
+        restoreWorkOnReturn();
         return returnTo;
     }
 
@@ -850,6 +1194,8 @@
     // transaction may remain; the next Connect overwrites it.
     global.addEventListener('pageshow', (event) => {
         if (!event.persisted) return;
+        // The files are still in this restored page; do not keep a stored copy.
+        void discardPendingWork();
         slots.forEach((slot) => {
             if (slot.isConnected && slot.querySelector('.genesis-id-connect')) renderDisconnected(slot);
         });
@@ -866,12 +1212,15 @@
             return mountAll();
         },
         mountAll,
+        registerWorkProvider,
         retryConnection,
         safeReturnTo,
         useManagedIdToken
     });
 
     consumeReturnSignals();
+    // Any load removes preserved files older than the pending lifetime.
+    void sweepExpiredWork().catch(() => {});
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', () => { void mountAll(); }, { once: true });
     } else {

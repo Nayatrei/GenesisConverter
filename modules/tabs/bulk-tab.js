@@ -1,4 +1,4 @@
-import { createZipFile } from '../export3d.js?v=r-baeebed74cd3f7a4';
+import { createZipFile } from '../export3d.js?v=r-fa9d0231804e8f7f';
 import {
     canvasToBlobAsync,
     estimateSizeBytes,
@@ -16,7 +16,7 @@ import {
     loadImageElementFromFile,
     sanitizeFileComponent,
     supportsAlphaForFormat
-} from '../raster-utils.js?v=r-baeebed74cd3f7a4';
+} from '../raster-utils.js?v=r-fa9d0231804e8f7f';
 import {
     ADJUSTMENT_KEYS,
     ADJUSTMENT_RANGES,
@@ -28,7 +28,7 @@ import {
     isNeutralAdjustments,
     matchFilterPreset,
     normalizeAdjustments
-} from '../shared/image-adjust.js?v=r-baeebed74cd3f7a4';
+} from '../shared/image-adjust.js?v=r-fa9d0231804e8f7f';
 
 // ── Export formats ─────────────────────────────────────────────────────────
 // WEBP is wrapped locally rather than pushed into raster-utils.js, matching the
@@ -127,7 +127,7 @@ let heicModulePromise = null;
 function loadHeicModule() {
     if (!heicModulePromise) {
         // A failed load clears the cache so a later batch can retry.
-        heicModulePromise = import('../shared/heic.js?v=r-baeebed74cd3f7a4')
+        heicModulePromise = import('../shared/heic.js?v=r-fa9d0231804e8f7f')
             .catch((error) => {
                 heicModulePromise = null;
                 throw error;
@@ -1401,12 +1401,39 @@ export function createBulkTabController({
         updatePreview();
     }
 
+    // Genesis ID work provider: keeps the selected batch across the sign-in
+    // reload. Restored files get their folder-relative paths back so names and
+    // the folder label match the original selection.
+    const workProvider = {
+        hasWork: () => state.bulk.files.length > 0,
+        async snapshot() {
+            const entries = state.bulk.files.filter((entry) => entry.file instanceof Blob);
+            if (!entries.length) return null;
+            return {
+                files: entries.map((entry) => entry.file),
+                data: { paths: entries.map((entry) => getBulkRelativePath(entry.file) || entry.relativePath || '') }
+            };
+        },
+        async restore({ files, data }) {
+            const paths = Array.isArray(data?.paths) ? data.paths : [];
+            const restored = files.filter((file) => file instanceof File);
+            restored.forEach((file, index) => {
+                const relativePath = paths[index];
+                if (typeof relativePath === 'string' && relativePath && !file.webkitRelativePath) {
+                    Object.defineProperty(file, 'webkitRelativePath', { value: relativePath, configurable: true });
+                }
+            });
+            if (restored.length) await handleFolderSelection(restored);
+        }
+    };
+
     return {
         bindEvents,
         onTabActivated,
         setExportScale,
         updatePreview,
         handleFolderSelection,
-        saveBulkRaster
+        saveBulkRaster,
+        workProvider
     };
 }

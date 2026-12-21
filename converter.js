@@ -1,9 +1,9 @@
-import { createAnnotateTabController } from './modules/tabs/annotate-tab.js?v=r-baeebed74cd3f7a4';
-import { createBulkTabController } from './modules/tabs/bulk-tab.js?v=r-baeebed74cd3f7a4';
-import { createRasterTabController } from './modules/tabs/raster-tab.js?v=r-baeebed74cd3f7a4';
-import { createSvgTabController } from './modules/tabs/svg-tab.js?v=r-baeebed74cd3f7a4';
-import { createLogoTabController } from './modules/tabs/logo-tab.js?v=r-baeebed74cd3f7a4';
-import { createPdfTabController } from './modules/tabs/pdf-tab.js?v=r-baeebed74cd3f7a4';
+import { createAnnotateTabController } from './modules/tabs/annotate-tab.js?v=r-fa9d0231804e8f7f';
+import { createBulkTabController } from './modules/tabs/bulk-tab.js?v=r-fa9d0231804e8f7f';
+import { createRasterTabController } from './modules/tabs/raster-tab.js?v=r-fa9d0231804e8f7f';
+import { createSvgTabController } from './modules/tabs/svg-tab.js?v=r-fa9d0231804e8f7f';
+import { createLogoTabController } from './modules/tabs/logo-tab.js?v=r-fa9d0231804e8f7f';
+import { createPdfTabController } from './modules/tabs/pdf-tab.js?v=r-fa9d0231804e8f7f';
 import {
     getDataUrlSize,
     getFileStem,
@@ -11,17 +11,17 @@ import {
     IMPORTABLE_IMAGE_PROMPT,
     isImportableImageFile,
     normalizeImageBlob
-} from './modules/raster-utils.js?v=r-baeebed74cd3f7a4';
+} from './modules/raster-utils.js?v=r-fa9d0231804e8f7f';
 // Only the classifier is imported eagerly — it is a few string checks. The
 // ~1.4 MB libheif WebAssembly build behind decodeHeicToBlob stays unloaded
 // until the HEIC branch below actually asks for it.
-import { isHeicFile } from './modules/shared/heic.js?v=r-baeebed74cd3f7a4';
-import { createElements } from './modules/app-elements.js?v=r-baeebed74cd3f7a4';
-import { createState } from './modules/app-state.js?v=r-baeebed74cd3f7a4';
-import { applyTabCase } from './modules/tab-cases.js?v=r-baeebed74cd3f7a4';
-import { bindMagnetPocketControls } from './modules/shared/magnet-pocket-controls.js?v=r-baeebed74cd3f7a4';
-import { createSourceDisclosure, mountStageLayout } from './modules/stage-layout.js?v=r-baeebed74cd3f7a4';
-import { mountMakerStudios } from './modules/maker-studio-layout.js?v=r-baeebed74cd3f7a4';
+import { isHeicFile } from './modules/shared/heic.js?v=r-fa9d0231804e8f7f';
+import { createElements } from './modules/app-elements.js?v=r-fa9d0231804e8f7f';
+import { createState } from './modules/app-state.js?v=r-fa9d0231804e8f7f';
+import { applyTabCase } from './modules/tab-cases.js?v=r-fa9d0231804e8f7f';
+import { bindMagnetPocketControls } from './modules/shared/magnet-pocket-controls.js?v=r-fa9d0231804e8f7f';
+import { createSourceDisclosure, mountStageLayout } from './modules/stage-layout.js?v=r-fa9d0231804e8f7f';
+import { mountMakerStudios } from './modules/maker-studio-layout.js?v=r-fa9d0231804e8f7f';
 
 async function loadTabPartials() {
     const appVersion = window.__GENESIS_APP_VERSION__
@@ -452,6 +452,44 @@ async function initializeApplication() {
         }
     }
 
+    // The file behind the current shared source image, kept so Genesis ID can
+    // carry it across the sign-in reload (see registerGenesisIdWork below).
+    let restorableSource = null;
+
+    function rememberRestorableSource(file) {
+        restorableSource = file ? { generation: state.sourceGeneration, file } : null;
+    }
+
+    const IMAGE_EXTENSIONS_BY_TYPE = Object.freeze({
+        'image/png': 'png',
+        'image/jpeg': 'jpg',
+        'image/webp': 'webp',
+        'image/gif': 'gif',
+        'image/svg+xml': 'svg',
+        'image/avif': 'avif',
+        'image/bmp': 'bmp'
+    });
+
+    // Rebuilds a File from the decoded source <img> (pasted data URLs).
+    function sourceDataUrlToFile(dataUrl, name) {
+        const comma = dataUrl.indexOf(',');
+        if (!dataUrl.startsWith('data:') || comma < 0) return null;
+        const header = dataUrl.slice(5, comma);
+        const type = (header.split(';')[0] || '').toLowerCase();
+        const extension = IMAGE_EXTENSIONS_BY_TYPE[type];
+        if (!extension) return null;
+        const payload = dataUrl.slice(comma + 1);
+        let bytes;
+        if (/;base64$/i.test(header)) {
+            const binary = atob(payload);
+            bytes = new Uint8Array(binary.length);
+            for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+        } else {
+            bytes = new TextEncoder().encode(decodeURIComponent(payload));
+        }
+        return new File([bytes], `${getFileStem(name || 'image') || 'image'}.${extension}`, { type });
+    }
+
     function reportImageImportFailure(reason) {
         elements.statusText.textContent = hasSingleImageLoaded()
             ? `${reason} Your current image is unchanged; you can keep editing it.`
@@ -464,7 +502,7 @@ async function initializeApplication() {
     // is never downloaded by visitors who only import PNG/JPG.
     async function convertHeicForImport(file, updateImportProgress, progress = 0.08) {
         updateImportProgress(progress, `Converting ${file.name || 'image'} from HEIC`);
-        const { decodeHeicToBlob } = await import('./modules/shared/heic.js?v=r-baeebed74cd3f7a4');
+        const { decodeHeicToBlob } = await import('./modules/shared/heic.js?v=r-fa9d0231804e8f7f');
         const pngBlob = await decodeHeicToBlob(file, 'image/png');
         const pngName = `${getFileStem(file.name || 'image')}.png`;
         return new File([pngBlob], pngName, { type: 'image/png' });
@@ -503,6 +541,7 @@ async function initializeApplication() {
             await validateImageSource(dataUrl);
             updateImportProgress(0.96, `Rendering ${file.name}`);
             loadImage(dataUrl, file.name, { format: getImageFormat(file.name, null), size: file.size });
+            rememberRestorableSource(file);
             elements.statusText.textContent = `${file.name} loaded.`;
         } catch (error) {
             console.error('Local image load error:', error);
@@ -525,6 +564,7 @@ async function initializeApplication() {
         elements.statusText.textContent = 'Fetching image...';
         try {
             let dataUrl;
+            let fetchedFile = null;
             if (url.startsWith('data:')) {
                 dataUrl = url;
                 updateImportProgress(0.75, 'Reading pasted image');
@@ -535,6 +575,7 @@ async function initializeApplication() {
                     }),
                     displayName
                 );
+                fetchedFile = new File([blob], displayName, { type: blob.type });
                 if (isHeicFile({ name: displayName, type: blob.type })) {
                     blob = await convertHeicForImport(
                         new File([blob], displayName, { type: blob.type || 'image/heic' }),
@@ -553,6 +594,7 @@ async function initializeApplication() {
             await validateImageSource(dataUrl);
             updateImportProgress(0.98, `Rendering ${displayName}`);
             loadImage(dataUrl, displayName);
+            rememberRestorableSource(fetchedFile);
             elements.statusText.textContent = `${displayName} loaded.`;
         } catch (error) {
             console.error('URL load error:', error);
@@ -713,6 +755,33 @@ async function initializeApplication() {
         });
     }
 
+    // Connecting Genesis ID reloads the page. These providers let the widget
+    // keep the user's input files for that round trip and feed them back through
+    // each tool's normal input path (see genesis-id.js registerWorkProvider).
+    const sourceImageWork = {
+        hasWork: hasSingleImageLoaded,
+        async snapshot() {
+            if (restorableSource?.generation === state.sourceGeneration) {
+                return { files: [restorableSource.file] };
+            }
+            const file = sourceDataUrlToFile(elements.sourceImage?.getAttribute('src') || '', state.originalImageUrl);
+            return file ? { files: [file] } : null;
+        },
+        async restore({ files }) {
+            const [file] = files;
+            if (!(file instanceof File)) throw new Error('The saved image is unavailable.');
+            await handleImportedFile(file);
+        }
+    };
+
+    function registerGenesisIdWork() {
+        const register = window.GenesisId?.registerWorkProvider;
+        if (typeof register !== 'function') return;
+        register('source-image', sourceImageWork);
+        register('pdf', pdfTab.workProvider);
+        register('bulk', bulkTab.workProvider);
+    }
+
     let syncSourceDisclosure = () => {};
     let makerStudios = {};
 
@@ -759,6 +828,7 @@ async function initializeApplication() {
         if (elements.fileInput) elements.fileInput.value = '';
         await handleImportedFile(pendingImportFile);
     }
+    registerGenesisIdWork();
 }
 
 let applicationStartPromise = null;

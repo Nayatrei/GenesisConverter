@@ -1,46 +1,46 @@
-import { SLIDER_TOOLTIPS } from '../config.js?v=r-baeebed74cd3f7a4';
-import { createObjPreview } from '../preview3d.js?v=r-baeebed74cd3f7a4';
-import { createObjExporter } from '../export3d.js?v=r-baeebed74cd3f7a4';
+import { SLIDER_TOOLTIPS } from '../config.js?v=r-fa9d0231804e8f7f';
+import { createObjPreview } from '../preview3d.js?v=r-fa9d0231804e8f7f';
+import { createObjExporter } from '../export3d.js?v=r-fa9d0231804e8f7f';
 import {
     hasTransparentPixels,
     markTransparentPixels,
     quantizeImageDataToFixedPalette,
     remapQuantizedPaletteToColors,
     stripTransparentPalette
-} from '../shared/image-utils.js?v=r-baeebed74cd3f7a4';
-import { debounce, layerHasPaths, buildTracedataSubset, createMergedTracedata, assess3DPrintQuality } from '../shared/trace-utils.js?v=r-baeebed74cd3f7a4';
-import { saveInitialSliderValues, updateAllSliderDisplays, resetSlidersToInitial } from '../shared/slider-manager.js?v=r-baeebed74cd3f7a4';
-import { createZoomPanController } from '../shared/zoom-pan.js?v=r-baeebed74cd3f7a4';
-import { svgToPng } from '../shared/svg-renderer.js?v=r-baeebed74cd3f7a4';
-import { createPaletteManager } from '../shared/palette-manager.js?v=r-baeebed74cd3f7a4';
-import { buildWeldedSilhouetteSvgString } from '../shared/silhouette-builder.js?v=r-baeebed74cd3f7a4';
-import { formatObjScalePercent } from '../obj-scale.js?v=r-baeebed74cd3f7a4';
-import { createHtmlEditor, extractDeclaredHtmlColors, SOURCE_ONLY_STATUS } from './logo/html-editor.js?v=r-baeebed74cd3f7a4';
+} from '../shared/image-utils.js?v=r-fa9d0231804e8f7f';
+import { debounce, layerHasPaths, buildTracedataSubset, createMergedTracedata, assess3DPrintQuality } from '../shared/trace-utils.js?v=r-fa9d0231804e8f7f';
+import { saveInitialSliderValues, updateAllSliderDisplays, resetSlidersToInitial } from '../shared/slider-manager.js?v=r-fa9d0231804e8f7f';
+import { createZoomPanController } from '../shared/zoom-pan.js?v=r-fa9d0231804e8f7f';
+import { svgToPng } from '../shared/svg-renderer.js?v=r-fa9d0231804e8f7f';
+import { createPaletteManager } from '../shared/palette-manager.js?v=r-fa9d0231804e8f7f';
+import { buildWeldedSilhouetteSvgString } from '../shared/silhouette-builder.js?v=r-fa9d0231804e8f7f';
+import { formatObjScalePercent } from '../obj-scale.js?v=r-fa9d0231804e8f7f';
+import { createHtmlEditor, extractDeclaredHtmlColors, SOURCE_ONLY_STATUS } from './logo/html-editor.js?v=r-fa9d0231804e8f7f';
 import {
     DEFAULT_LOGO_PRESET_ID,
     LOGO_PRESETS,
     assessLogoPresetFit,
     buildLogoPresetMarkup,
     getLogoPreset
-} from './logo/logo-presets.js?v=r-baeebed74cd3f7a4';
-import { createAutoWorkingImageFromSource } from '../raster-utils.js?v=r-baeebed74cd3f7a4';
-import { canAttemptBambuLaunch } from '../bambu-bridge.js?v=r-baeebed74cd3f7a4';
+} from './logo/logo-presets.js?v=r-fa9d0231804e8f7f';
+import { createAutoWorkingImageFromSource } from '../raster-utils.js?v=r-fa9d0231804e8f7f';
+import { canAttemptBambuLaunch } from '../bambu-bridge.js?v=r-fa9d0231804e8f7f';
 import {
     buildTraceOptions,
     cycleTracePreset,
     estimateMeaningfulColorCount,
     getColorCountNoticeMessage,
     readTraceControls
-} from '../shared/trace-controls.js?v=r-baeebed74cd3f7a4';
-import { setMakerWorkflow, updateMakerPreflight } from '../shared/maker-workflow.js?v=r-baeebed74cd3f7a4';
+} from '../shared/trace-controls.js?v=r-fa9d0231804e8f7f';
+import { setMakerWorkflow, updateMakerPreflight } from '../shared/maker-workflow.js?v=r-fa9d0231804e8f7f';
 import {
     applyAmsPrintStylePreset,
     renderAmsPrintStyleChange,
     syncAmsPrintStyleControls,
     toggleFaceDownPrintStyle
-} from '../shared/ams-print-style.js?v=r-baeebed74cd3f7a4';
-import { yieldToBrowser } from '../shared/bambu-send-progress.js?v=r-baeebed74cd3f7a4';
-import { syncShared3dControls } from '../shared/ui-syncer.js?v=r-baeebed74cd3f7a4';
+} from '../shared/ams-print-style.js?v=r-fa9d0231804e8f7f';
+import { yieldToBrowser } from '../shared/bambu-send-progress.js?v=r-fa9d0231804e8f7f';
+import { syncShared3dControls } from '../shared/ui-syncer.js?v=r-fa9d0231804e8f7f';
 
 export function createLogoTabController({
     state,

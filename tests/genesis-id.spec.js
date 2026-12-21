@@ -564,8 +564,9 @@ test('an expired callback offers a way back to the original page and a fresh ret
     expect(newState).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(newState).not.toBe(state);
 
-    await page.goBack();
-    await page.waitForURL((url) => url.pathname === '/raster');
+    // Chrome may skip a history entry that navigated without user activation, so
+    // read this tab's state from a fresh visit instead of relying on Back.
+    await page.goto('/raster');
     const pending = await page.evaluate(() => JSON.parse(sessionStorage.getItem('genesis:id:pending:v1')));
     expect(pending.returnTo).toBe('/raster?qa=1');
     expect(pending.state).toBe(newState);

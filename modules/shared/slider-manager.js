@@ -3,7 +3,7 @@ import {
     readTraceControls,
     updateTraceControlUi,
     writeTraceControls
-} from './trace-controls.js?v=r-baeebed74cd3f7a4';
+} from './trace-controls.js?v=r-fa9d0231804e8f7f';
 
 /**
  * Snapshots current trace-control values into st.initialSliderValues and clears dirty state.
