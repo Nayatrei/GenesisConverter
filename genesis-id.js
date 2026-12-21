@@ -45,6 +45,14 @@
     // 2s, 4s, 8s ... capped at the regular polling interval.
     const TRANSIENT_RETRY_BASE_MS = 2 * 1000;
     const TRANSIENT_NOTE = 'Couldn\'t refresh account details. Retrying\u2026';
+    // Retrying is bounded: a 4xx that is not a documented credential error
+    // (bad API key, project mismatch, a misconfigured proxy) repeats forever, so
+    // three in a row end the connection. Network/5xx failures end it only when
+    // they have lasted 30 minutes (and at least five attempts) with an expired
+    // ID token, which can no longer be used anyway.
+    const CLIENT_ERROR_LIMIT = 3;
+    const STALE_FAILURE_LIMIT_MS = 30 * 60 * 1000;
+    const STALE_FAILURE_MIN_ATTEMPTS = 5;
     const EXPIRED_NOTE = 'Your connection expired. Please connect again.';
     const REQUEST_TIMEOUT_MS = 15 * 1000;
     // 64 random bytes -> 86 base64url characters (RFC 7636 allows 43-128).
@@ -58,8 +66,14 @@
     let accountTimer = null;
     let resumeTimer = null;
     let transientFailures = 0;
+    let clientErrorFailures = 0;
+    let failingSince = 0;
     let widgetNotice = '';
     let widgetNoticeClearQueued = false;
+    // A notice shown into live widgets survives re-renders for this long (the
+    // refresh that follows a back/forward-cache restore), then clears.
+    const WIDGET_NOTICE_HOLD_MS = 2000;
+    let widgetNoticeHoldUntil = 0;
     let retryRequested = false;
     const workProviders = new Map();
     let workRestore = null;
@@ -233,6 +247,8 @@
         clearTimeout(resumeTimer);
         accountFlight = null;
         transientFailures = 0;
+        clientErrorFailures = 0;
+        failingSince = 0;
         try {
             global.sessionStorage.removeItem(SESSION_KEY);
         } catch {
@@ -507,6 +523,12 @@
     // so later re-renders and account refreshes do not bring them back.
     function takeWidgetNotice() {
         const text = widgetNotice;
+        if (text && widgetNoticeHoldUntil) {
+            if (Date.now() < widgetNoticeHoldUntil) return text;
+            widgetNotice = '';
+            widgetNoticeHoldUntil = 0;
+            return '';
+        }
         if (text && !widgetNoticeClearQueued) {
             widgetNoticeClearQueued = true;
             queueMicrotask(() => {
@@ -526,8 +548,9 @@
             appendNotice(shell, text);
             shown = true;
         });
-        // Not rendered yet: the first render shows it instead.
-        if (!shown) widgetNotice = text;
+        // Not rendered yet: the first render pass shows it, then it clears.
+        widgetNotice = text;
+        widgetNoticeHoldUntil = shown ? Date.now() + WIDGET_NOTICE_HOLD_MS : 0;
     }
 
     // Without an explicit message the widget shows the one-shot return notice
@@ -546,6 +569,7 @@
         button.addEventListener('click', () => {
             button.disabled = true;
             widgetNotice = '';
+            widgetNoticeHoldUntil = 0;
             void beginConnection().then((started) => {
                 if (started !== false) return;
                 // The user chose to stay with the files they added.
@@ -686,6 +710,8 @@
                 const account = await loadAccount(session.idToken, session.uid);
                 if (!isCurrentSession(snapshot)) return;
                 transientFailures = 0;
+                clientErrorFailures = 0;
+                failingSince = 0;
                 slots.forEach((slot) => renderConnected(slot, account));
                 scheduleAccountRefresh(session);
             } catch (error) {
@@ -697,6 +723,20 @@
                 }
                 // Offline, timeout or a 5xx is not a sign-out: keep the session.
                 transientFailures += 1;
+                if (transientFailures === 1) failingSince = Date.now();
+                const status = error instanceof GenesisIdError ? error.status : 0;
+                clientErrorFailures = status >= 400 && status < 500 && status !== 408 && status !== 429
+                    ? clientErrorFailures + 1
+                    : 0;
+                const expiresAt = Number(readJsonStorage(SESSION_KEY)?.expiresAt) || 0;
+                const stale = transientFailures >= STALE_FAILURE_MIN_ATTEMPTS
+                    && Date.now() - failingSince >= STALE_FAILURE_LIMIT_MS
+                    && expiresAt <= Date.now();
+                if (clientErrorFailures >= CLIENT_ERROR_LIMIT || stale) {
+                    clearSession();
+                    slots.forEach((slot) => renderDisconnected(slot, EXPIRED_NOTE));
+                    return;
+                }
                 slots.forEach((slot) => renderConnected(slot, null, TRANSIENT_NOTE));
                 scheduleTransientRetry();
             } finally {
@@ -774,13 +814,19 @@
         retryRequested = Number.isFinite(retryAt)
             && retryAt <= Date.now() + 5000
             && Date.now() - retryAt <= RETRY_SIGNAL_TTL_MS;
-        const restore = parseWorkRef(takeSessionValue(RESTORE_KEY));
-        if (restore && retryRequested) {
+        const signal = takeRestoreSignal();
+        if (signal && signal.returnTo !== currentPath()) {
+            // For example a reloaded error page whose link fell back to "/":
+            // this page cannot take those files, so do not decrypt them here.
+            void deleteWork(signal.ref.id).catch(() => {});
+            return resumeWorkAfterHistoryReload();
+        }
+        if (signal && retryRequested) {
             // "Try again" reuses the same encrypted entry for the new attempt.
-            carriedWork = restore;
+            carriedWork = signal.ref;
             return null;
         }
-        if (restore) return resumePreservedWork(restore);
+        if (signal) return resumePreservedWork(signal.ref);
         return resumeWorkAfterHistoryReload();
     }
 
@@ -888,8 +934,22 @@
         return parseWorkRef(pending?.work);
     }
 
-    function writeRestoreSignal(ref) {
-        writeSessionValue(RESTORE_KEY, JSON.stringify({ id: ref.id, key: ref.key }));
+    // The signal names the page it belongs to; any other page drops it.
+    function writeRestoreSignal(ref, returnTo) {
+        writeSessionValue(RESTORE_KEY, JSON.stringify({ id: ref.id, key: ref.key, returnTo }));
+    }
+
+    function takeRestoreSignal() {
+        const value = takeSessionValue(RESTORE_KEY);
+        const ref = parseWorkRef(value);
+        if (!ref) return null;
+        let returnTo = '/';
+        try {
+            returnTo = safeReturnTo(JSON.parse(value).returnTo);
+        } catch {
+            returnTo = '/';
+        }
+        return { ref, returnTo };
     }
 
     function openWorkDb() {
@@ -964,13 +1024,14 @@
         });
     }
 
-    // Restarts the lifetime of a carried entry; false if it is gone or expired.
-    async function touchWork(id) {
+    // Restarts an entry's lifetime; false if it is gone (or, with requireFresh,
+    // already expired, in which case it is removed).
+    async function touchWork(id, { requireFresh = true } = {}) {
         return withWorkStore('readwrite', (store, setResult) => {
             const request = store.get(id);
             request.onsuccess = () => {
                 const record = request.result;
-                if (!record || record.schemaVersion !== WORK_SCHEMA_VERSION || !isFreshWork(record)) {
+                if (!record || record.schemaVersion !== WORK_SCHEMA_VERSION || (requireFresh && !isFreshWork(record))) {
                     if (record) store.delete(id);
                     setResult(false);
                     return;
@@ -1192,19 +1253,49 @@
 
     // Deletes the previous attempt's entry. With `onlyForPath`, only when that
     // attempt started on this page (a restored page still holds its files).
-    async function discardPendingWork(onlyForPath = null) {
-        const pending = readJsonStorage(PENDING_KEY);
-        const work = pendingWork(pending);
-        if (!work) return;
-        if (onlyForPath !== null && pending.returnTo !== onlyForPath) return;
-        await deleteWork(work.id).catch(() => {});
-        // Another Connect may have replaced the transaction during the delete.
+    // Clears the pending transaction's work reference, but only while it still
+    // names entry `id` (another Connect may have replaced it meanwhile).
+    function detachPendingWork(id) {
         const current = readJsonStorage(PENDING_KEY);
-        if (pendingWork(current)?.id !== work.id) return;
+        if (pendingWork(current)?.id !== id) return false;
         try {
             writeJsonStorage(PENDING_KEY, { ...current, work: null });
+            return true;
         } catch {
-            // The pending transaction stays valid; only its work entry is gone.
+            // The pending transaction stays valid; only its work reference stays.
+            return false;
+        }
+    }
+
+    // Deletes the previous attempt's entry before a new Connect.
+    async function discardPendingWork() {
+        const work = pendingWork(readJsonStorage(PENDING_KEY));
+        if (!work) return;
+        await deleteWork(work.id).catch(() => {});
+        detachPendingWork(work.id);
+    }
+
+    // A page restored from the back/forward cache. Entries that belong to this
+    // page come back if the page does not hold work (for example files carried
+    // by "Try again" into an attempt the page never showed); if it does, the
+    // page already has its files and the stored copy is deleted. A restore
+    // signal for another page is dropped and its entry deleted.
+    async function settleWorkAfterHistoryRestore() {
+        const here = currentPath();
+        const pageHasWork = providersWithWork().length > 0;
+        const signal = takeRestoreSignal();
+        if (signal) {
+            if (signal.returnTo === here && !pageHasWork) await resumePreservedWork(signal.ref);
+            else await deleteWork(signal.ref.id).catch(() => {});
+        }
+        const pending = readJsonStorage(PENDING_KEY);
+        const work = pendingWork(pending);
+        if (!work || pending.returnTo !== here) return;
+        if (pageHasWork) {
+            await deleteWork(work.id).catch(() => {});
+            detachPendingWork(work.id);
+        } else if (detachPendingWork(work.id)) {
+            await resumePreservedWork(work);
         }
     }
 
@@ -1280,7 +1371,15 @@
         const carried = carriedWork;
         carriedWork = null;
         let work = null;
-        if (carried && !providersWithWork().length && await touchWork(carried.id).catch(() => false)) {
+        if (carried && !providersWithWork().length) {
+            if (!await touchWork(carried.id).catch(() => false)) {
+                // The carried files expired or were swept: say so and let the
+                // user decide, instead of signing in without them.
+                await deleteWork(carried.id).catch(() => {});
+                widgetNotice = RESTORE_FAILED;
+                widgetNoticeHoldUntil = 0;
+                return false;
+            }
             work = { proceed: true, work: carried };
         } else {
             if (carried) await deleteWork(carried.id).catch(() => {});
@@ -1303,6 +1402,9 @@
             else if (work.work) await deleteWork(work.work.id).catch(() => {});
             throw error;
         }
+        // Start the entry's lifetime with the transaction's, not before a
+        // confirm dialog the user may have left open.
+        if (work.work && work.work !== carried) await touchWork(work.work.id, { requireFresh: false }).catch(() => false);
         const authorize = new URL('/login', config.identityOrigin);
         authorize.searchParams.set('app_id', config.appId);
         authorize.searchParams.set('redirect_uri', config.callbackUri);
@@ -1372,7 +1474,7 @@
         const ownsWork = stateMatches && isPendingFresh(pending);
         const settleWork = async () => {
             if (!work) return;
-            if (ownsWork) writeRestoreSignal(work);
+            if (ownsWork) writeRestoreSignal(work, returnTo);
             else await deleteWork(work.id).catch(() => {});
         };
         // After a failure the files go back to the page either way: "Back"
@@ -1476,9 +1578,7 @@
     // transaction may remain; the next Connect overwrites it.
     global.addEventListener('pageshow', (event) => {
         if (!event.persisted) return;
-        // The files are still in this restored page; do not keep a stored copy
-        // of this page's attempt.
-        void discardPendingWork(currentPath());
+        void settleWorkAfterHistoryRestore().catch(() => {});
         slots.forEach((slot) => {
             if (slot.isConnected && slot.querySelector('.genesis-id-connect')) renderDisconnected(slot);
         });

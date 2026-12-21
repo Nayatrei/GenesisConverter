@@ -1,11 +1,11 @@
-import { resolveMergedLayerGroups } from './shared/trace-utils.js?v=r-b0a25d54aa7aaecd';
-import { buildShapesFromTracedataLayers, buildWeldedShapeSet } from './shared/silhouette-builder.js?v=r-b0a25d54aa7aaecd';
-import { computeObjScalePlan } from './obj-scale.js?v=r-b0a25d54aa7aaecd';
-import { applyCanonicalRawExtrudeTransform } from './shared/canonical-3d.js?v=r-b0a25d54aa7aaecd';
+import { resolveMergedLayerGroups } from './shared/trace-utils.js?v=r-1df562f9c131b276';
+import { buildShapesFromTracedataLayers, buildWeldedShapeSet } from './shared/silhouette-builder.js?v=r-1df562f9c131b276';
+import { computeObjScalePlan } from './obj-scale.js?v=r-1df562f9c131b276';
+import { applyCanonicalRawExtrudeTransform } from './shared/canonical-3d.js?v=r-1df562f9c131b276';
 import {
     getAmsPrintStylePreset,
     normalizeAmsPrintStyle
-} from './config.js?v=r-b0a25d54aa7aaecd';
+} from './config.js?v=r-1df562f9c131b276';
 import {
     BEZEL_PRESETS,
     DEFAULT_PRINT_PROFILE,
@@ -20,11 +20,11 @@ import {
     resolveBezelMaskSet,
     splitMaskByPrintability,
     traceMaskDataToShapeSet
-} from './shared/print-geometry.js?v=r-b0a25d54aa7aaecd';
+} from './shared/print-geometry.js?v=r-1df562f9c131b276';
 import {
     normalizeMagnetPocketConfig,
     resolveMagnetPocketPlan
-} from './shared/magnet-pockets.js?v=r-b0a25d54aa7aaecd';
+} from './shared/magnet-pockets.js?v=r-1df562f9c131b276';
 
 const DEFAULT_CURVE_SEGMENTS = 6;
 const BOUNDS_POINT_DIVISIONS = 16;

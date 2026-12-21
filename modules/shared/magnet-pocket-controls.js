@@ -1,7 +1,7 @@
 import {
     getMagnetPresets,
     normalizeMagnetPocketConfig
-} from './magnet-pockets.js?v=r-b0a25d54aa7aaecd';
+} from './magnet-pockets.js?v=r-1df562f9c131b276';
 
 function setInputValue(input, value) {
     if (input) input.value = String(value);

@@ -181,6 +181,7 @@ for (const [label, status, body, keeps] of [
     ['disabled user', 400, { error: { code: 400, message: 'USER_DISABLED' } }, false],
     ['expired credential with detail', 400, { error: { code: 400, message: 'TOKEN_EXPIRED : The user must sign in again.' } }, false],
     ['deleted user', 400, { error: { code: 400, message: 'USER_NOT_FOUND' } }, false],
+    ['missing refresh token', 400, { error: { code: 400, message: 'MISSING_REFRESH_TOKEN' } }, false],
     ['unavailable token service', 503, { error: { code: 503, message: 'UNAVAILABLE' } }, true],
     ['invalid grant type', 400, { error: { code: 400, message: 'INVALID_GRANT_TYPE' } }, true],
     ['project mismatch', 400, { error: { code: 400, message: 'PROJECT_NUMBER_MISMATCH' } }, true],
@@ -464,3 +465,58 @@ for (const [label, query, seedPending] of [
         await expect(page.locator('.genesis-id-message')).toHaveCount(0);
     });
 }
+
+test('three consecutive non-credential 4xx refresh errors end the connection', async ({ page }) => {
+    await stubAccount(page);
+    await installSession(page);
+    await page.route(`${identityOrigin}/api/v1/account/config`, (route) => route.fulfill({
+        contentType: 'application/json', body: JSON.stringify({ firebase: { apiKey: 'public-local-fixture' } })
+    }));
+    let refreshes = 0;
+    await page.route('https://securetoken.googleapis.com/**', (route) => {
+        refreshes += 1;
+        return route.fulfill({
+            status: 400, contentType: 'application/json',
+            body: JSON.stringify({ error: { code: 400, message: 'API key not valid. Please pass a valid API key.' } })
+        });
+    });
+    await page.evaluate((key) => {
+        const session = JSON.parse(sessionStorage.getItem(key));
+        session.expiresAt = Date.now() + 30_000;
+        session.refreshToken = 'synthetic-local-refresh';
+        sessionStorage.setItem(key, JSON.stringify(session));
+    }, sessionKey);
+    await page.locator('[data-genesis-id-trigger]').click();
+    await expect(page.getByRole('dialog')).toContainText(transientNote);
+    await page.evaluate(() => window.GenesisId.mountAll());
+    await page.evaluate(() => window.GenesisId.mountAll());
+    await expect(page.getByRole('button', { name: 'Connect Genesis ID' })).toBeVisible();
+    await expect(page.locator('body')).toContainText('Your connection expired. Please connect again.');
+    expect(await page.evaluate((key) => sessionStorage.getItem(key), sessionKey)).toBeNull();
+    expect(refreshes).toBeGreaterThanOrEqual(3);
+});
+
+test('network failures with an expired token end the connection after 30 minutes, not before', async ({ page }) => {
+    await stubAccount(page);
+    await pauseClock(page);
+    await page.route(`${identityOrigin}/api/v1/account/config`, (route) => route.fulfill({
+        contentType: 'application/json', body: JSON.stringify({ firebase: { apiKey: 'public-local-fixture' } })
+    }));
+    await page.route('https://securetoken.googleapis.com/**', (route) => route.abort('internetdisconnected'));
+    await installSession(page, 'local-editor-a', {
+        refreshToken: 'synthetic-local-refresh',
+        expiresAt: new Date('2030-01-01T00:30:00.000Z').getTime()
+    });
+    await expect(page.getByRole('button', { name: /Genesis ID/ }).first()).toContainText(transientNote);
+    for (let minute = 5; minute <= 25; minute += 5) {
+        await page.clock.runFor(5 * 60_000);
+        await page.waitForTimeout(150);
+    }
+    // 25 minutes of failures: still connected.
+    await expect(page.getByRole('button', { name: 'Connect Genesis ID' })).toHaveCount(0);
+    await page.clock.runFor(6 * 60_000);
+    await page.waitForTimeout(150);
+    await page.clock.runFor(60_000);
+    await expect(page.getByRole('button', { name: 'Connect Genesis ID' })).toBeVisible();
+    await expect(page.locator('body')).toContainText('Your connection expired. Please connect again.');
+});

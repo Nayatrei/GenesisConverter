@@ -1,4 +1,4 @@
-import { BED_PRESETS } from '../config.js?v=r-b0a25d54aa7aaecd';
+import { BED_PRESETS } from '../config.js?v=r-1df562f9c131b276';
 
 const POSITION_EPSILON = 1e-5;
 const TRIANGLE_AREA_EPSILON_SQUARED = 1e-16;
