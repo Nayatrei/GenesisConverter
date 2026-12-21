@@ -10,6 +10,11 @@
     const PENDING_TTL_MS = 10 * 60 * 1000;
     const TOKEN_REFRESH_SKEW_MS = 60 * 1000;
     const ACCOUNT_REFRESH_MS = 60 * 1000;
+    // Network, timeout and 5xx failures keep the connection and retry at
+    // 2s, 4s, 8s ... capped at the regular polling interval.
+    const TRANSIENT_RETRY_BASE_MS = 2 * 1000;
+    const TRANSIENT_NOTE = 'Couldn\'t refresh account details. Retrying\u2026';
+    const EXPIRED_NOTE = 'Your connection expired. Please connect again.';
     const REQUEST_TIMEOUT_MS = 15 * 1000;
     // 64 random bytes -> 86 base64url characters (RFC 7636 allows 43-128).
     const PKCE_VERIFIER_BYTES = 64;
@@ -21,6 +26,33 @@
     let accountFlight = null;
     let accountTimer = null;
     let resumeTimer = null;
+    let transientFailures = 0;
+
+    // `auth: true` marks a definitive failure: the stored session can never
+    // succeed again and must be removed. Everything else is treated as transient.
+    class GenesisIdError extends Error {
+        constructor(message, { auth = false, status = 0, code = '' } = {}) {
+            super(message);
+            this.name = 'GenesisIdError';
+            this.auth = auth;
+            this.status = status;
+            this.code = code;
+        }
+    }
+
+    function authFailure(message) {
+        return new GenesisIdError(message, { auth: true });
+    }
+
+    function isAccountAuthStatus(status) {
+        return status === 401 || status === 403;
+    }
+
+    // Securetoken answers a rejected refresh token (INVALID_REFRESH_TOKEN,
+    // TOKEN_EXPIRED, USER_DISABLED, USER_NOT_FOUND, ...) with HTTP 400.
+    function isRefreshRejection(status) {
+        return status === 400 || status === 401 || status === 403;
+    }
 
     function readMeta(name, fallback = '') {
         return document.querySelector(`meta[name="${name}"]`)?.content?.trim() || fallback;
@@ -121,6 +153,7 @@
         clearTimeout(accountTimer);
         clearTimeout(resumeTimer);
         accountFlight = null;
+        transientFailures = 0;
         try {
             global.sessionStorage.removeItem(SESSION_KEY);
         } catch {
@@ -147,20 +180,35 @@
 
     async function fetchWithTimeout(url, options) {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+        let timedOut = false;
+        const timer = setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+        }, REQUEST_TIMEOUT_MS);
         try {
             const response = await fetch(url, { ...options, signal: controller.signal });
             // Consume within the timeout too; a stalled response body is not fresh account data.
             const body = await response.json().catch(() => null);
-            return { ok: response.ok, json: async () => body };
+            if (timedOut) throw new GenesisIdError('Genesis ID did not respond in time.', { code: 'timeout' });
+            return { ok: response.ok, status: response.status, json: async () => body };
+        } catch (error) {
+            if (error instanceof GenesisIdError) throw error;
+            throw new GenesisIdError(
+                timedOut ? 'Genesis ID did not respond in time.' : 'Genesis ID could not be reached.',
+                { code: timedOut ? 'timeout' : 'network' }
+            );
         } finally {
             clearTimeout(timer);
         }
     }
 
-    async function readResponseJson(response, fallbackMessage) {
+    async function readResponseJson(response, fallbackMessage, isAuthStatus = () => false) {
         const body = await response.json().catch(() => null);
-        if (!response.ok) throw new Error(fallbackMessage);
+        if (!response.ok) {
+            const status = Number(response.status) || 0;
+            const code = typeof body?.error?.message === 'string' ? body.error.message : '';
+            throw new GenesisIdError(fallbackMessage, { status, code, auth: isAuthStatus(status) });
+        }
         return body;
     }
 
@@ -228,7 +276,7 @@
     }
 
     async function refreshSession(session, snapshot) {
-        if (!session?.refreshToken) throw new Error('Genesis ID session expired.');
+        if (!session?.refreshToken) throw authFailure('Genesis ID session expired.');
         const publicConfig = await fetchPublicConfig();
         if (!isCurrentSession(snapshot)) throw new Error('Genesis ID session changed.');
         const response = await fetchWithTimeout(
@@ -244,12 +292,12 @@
                 })
             }
         );
-        const token = await readResponseJson(response, 'Genesis ID session refresh failed.');
+        const token = await readResponseJson(response, 'Genesis ID session refresh failed.', isRefreshRejection);
         if (
             !token?.id_token || token.user_id !== session.uid
             || tokenClaims(token.id_token)?.sub !== session.uid
             || (tokenClaims(token.id_token)?.user_id !== undefined && tokenClaims(token.id_token).user_id !== session.uid)
-        ) throw new Error('Genesis ID returned an incomplete session.');
+        ) throw authFailure('Genesis ID returned an incomplete session.');
         const nextSession = {
             schemaVersion: 1,
             uid: token.user_id,
@@ -284,7 +332,7 @@
                 Authorization: `Bearer ${idToken}`
             }
         });
-        return readResponseJson(response, 'Genesis ID account could not be loaded.');
+        return readResponseJson(response, 'Genesis ID account could not be loaded.', isAccountAuthStatus);
     }
 
     async function loadAccount(idToken, uid) {
@@ -294,7 +342,7 @@
             || (account?.access?.uid !== undefined && account.access.uid !== uid)
             || account?.access?.status !== 'active'
             || !['free', 'plus', 'pro'].includes(account?.access?.tier)
-        ) throw new Error('Genesis ID returned an unavailable account.');
+        ) throw authFailure('Genesis ID returned an unavailable account.');
         let credits = account?.credits;
         if (credits === undefined) {
             const creditResponse = await accountRequest('/api/v1/account/credits', idToken);
@@ -305,7 +353,7 @@
 
     function normalizeCredits(credits) {
         if (!credits || typeof credits !== 'object' || Array.isArray(credits)) {
-            throw new Error('Genesis ID returned an invalid Spark balance.');
+            throw authFailure('Genesis ID returned an invalid Spark balance.');
         }
         const divisor = credits.microcreditsPerSpark;
         const available = credits.available;
@@ -315,7 +363,7 @@
             || typeof available !== 'number'
             || !Number.isFinite(available)
             || available < 0
-        ) throw new Error('Genesis ID returned an unsupported Spark balance.');
+        ) throw authFailure('Genesis ID returned an unsupported Spark balance.');
         return {
             amount: available / divisor,
             unlimited: credits.unlimited === true
@@ -367,7 +415,9 @@
         slot.append(shell);
     }
 
-    function renderConnected(slot, account) {
+    // `account` is null while details are unavailable; `note` then replaces any
+    // tier, balance or paid-benefit copy so nothing stale is shown.
+    function renderConnected(slot, account, note = '') {
         const wasOpen = slot.querySelector('[data-genesis-id-trigger]')?.getAttribute('aria-expanded') === 'true';
         const focusSelector = ['[data-genesis-id-trigger]', '[data-genesis-id-portal]', '[data-genesis-id-disconnect]']
             .find((selector) => slot.querySelector(selector) === document.activeElement);
@@ -380,9 +430,10 @@
         trigger.dataset.genesisIdTrigger = '';
         trigger.setAttribute('aria-expanded', String(wasOpen));
         trigger.innerHTML = '<span class="genesis-id-dot" aria-hidden="true"></span><span>Genesis ID</span>';
+        const accountText = account ? `${tierLabel(account)} · ${creditLabel(account.credits)}` : note;
         const summary = document.createElement('small');
         summary.dataset.genesisIdSummary = '';
-        summary.textContent = `${tierLabel(account)} · ${creditLabel(account.credits)}`;
+        summary.textContent = accountText;
         trigger.append(summary);
 
         const menu = document.createElement('div');
@@ -395,14 +446,18 @@
         heading.textContent = account?.profile?.displayName || 'Genesis ID connected';
         const detail = document.createElement('span');
         detail.dataset.genesisIdDetail = '';
-        detail.textContent = `${tierLabel(account)} · ${creditLabel(account.credits)}`;
-        const note = document.createElement('small');
-        note.dataset.genesisIdNote = '';
+        detail.textContent = accountText;
+        const benefit = document.createElement('small');
+        benefit.dataset.genesisIdNote = '';
         const editorIncluded = account?.access?.status === 'active'
             && ['plus', 'pro'].includes(account?.access?.tier);
-        note.textContent = editorIncluded
-            ? 'Editor is included with Plus / Pro. No extra app fee or Spark deduction.'
-            : 'Free converters stay free without sign-in. Editor is also included with Plus / Pro at no extra app fee.';
+        if (!account) {
+            benefit.textContent = note;
+        } else {
+            benefit.textContent = editorIncluded
+                ? 'Editor is included with Plus / Pro. No extra app fee or Spark deduction.'
+                : 'Free converters stay free without sign-in. Editor is also included with Plus / Pro at no extra app fee.';
+        }
         const actions = document.createElement('div');
         actions.className = 'genesis-id-actions';
         const portal = document.createElement('a');
@@ -421,7 +476,7 @@
             slots.forEach((current) => renderDisconnected(current));
         });
         actions.append(portal, disconnect);
-        menu.append(heading, detail, note, actions);
+        menu.append(heading, detail, benefit, actions);
         trigger.addEventListener('click', () => {
             const opening = menu.hidden;
             closeMenus(opening ? slot : null);
@@ -455,6 +510,16 @@
         }, delay);
     }
 
+    function scheduleTransientRetry() {
+        clearTimeout(accountTimer);
+        const exponent = Math.min(transientFailures - 1, 6);
+        const delay = Math.min(ACCOUNT_REFRESH_MS, TRANSIENT_RETRY_BASE_MS * 2 ** exponent);
+        // Hidden tabs wait for the focus/visibility resume path instead.
+        accountTimer = setTimeout(() => {
+            if (!document.hidden) void refreshAccount();
+        }, delay);
+    }
+
     function refreshAccount() {
         clearTimeout(resumeTimer);
         const snapshot = sessionSnapshot();
@@ -473,12 +538,20 @@
                 }
                 const account = await loadAccount(session.idToken, session.uid);
                 if (!isCurrentSession(snapshot)) return;
+                transientFailures = 0;
                 slots.forEach((slot) => renderConnected(slot, account));
                 scheduleAccountRefresh(session);
-            } catch {
+            } catch (error) {
                 if (!isCurrentSession(snapshot)) return;
-                clearSession();
-                slots.forEach((slot) => renderDisconnected(slot, 'Your connection expired. Please connect again.'));
+                if (error instanceof GenesisIdError && error.auth) {
+                    clearSession();
+                    slots.forEach((slot) => renderDisconnected(slot, EXPIRED_NOTE));
+                    return;
+                }
+                // Offline, timeout or a 5xx is not a sign-out: keep the session.
+                transientFailures += 1;
+                slots.forEach((slot) => renderConnected(slot, null, TRANSIENT_NOTE));
+                scheduleTransientRetry();
             } finally {
                 if (accountFlight === flight) accountFlight = null;
             }
