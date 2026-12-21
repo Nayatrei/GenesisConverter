@@ -179,7 +179,14 @@ test('an account request that times out keeps the session', async ({ page }) => 
 for (const [label, status, body, keeps] of [
     ['rejected refresh token', 400, { error: { code: 400, message: 'INVALID_REFRESH_TOKEN', status: 'INVALID_ARGUMENT' } }, false],
     ['disabled user', 400, { error: { code: 400, message: 'USER_DISABLED' } }, false],
-    ['unavailable token service', 503, { error: { code: 503, message: 'UNAVAILABLE' } }, true]
+    ['expired credential with detail', 400, { error: { code: 400, message: 'TOKEN_EXPIRED : The user must sign in again.' } }, false],
+    ['deleted user', 400, { error: { code: 400, message: 'USER_NOT_FOUND' } }, false],
+    ['unavailable token service', 503, { error: { code: 503, message: 'UNAVAILABLE' } }, true],
+    ['invalid grant type', 400, { error: { code: 400, message: 'INVALID_GRANT_TYPE' } }, true],
+    ['project mismatch', 400, { error: { code: 400, message: 'PROJECT_NUMBER_MISMATCH' } }, true],
+    ['400 without a code', 400, '<html>Bad Request</html>', true],
+    ['200 HTML error page', 200, '<html>Proxy error</html>', true],
+    ['200 truncated JSON', 200, '{"id_token":"abc', true]
 ]) {
     test(`securetoken ${label} ${keeps ? 'keeps' : 'clears'} the session`, async ({ page }) => {
         const state = await stubAccount(page);
@@ -188,7 +195,9 @@ for (const [label, status, body, keeps] of [
             contentType: 'application/json', body: JSON.stringify({ firebase: { apiKey: 'public-local-fixture' } })
         }));
         await page.route('https://securetoken.googleapis.com/**', (route) => route.fulfill({
-            status, contentType: 'application/json', body: JSON.stringify(body)
+            status,
+            contentType: typeof body === 'string' ? 'text/html' : 'application/json',
+            body: typeof body === 'string' ? body : JSON.stringify(body)
         }));
         await page.evaluate((key) => {
             const session = JSON.parse(sessionStorage.getItem(key));
@@ -401,5 +410,26 @@ for (const uid of ['local-editor-a', 'unexpected-user']) {
             expect(state.requests).toBe(1);
         }
         expect(refreshRequests).toBe(1);
+    });
+}
+
+for (const [label, body] of [
+    ['an HTML page', '<html>Gateway maintenance</html>'],
+    ['a truncated JSON body', '{"profile":{"uid":"local-editor-a"'],
+    ['an empty body', '']
+]) {
+    test(`a 200 account response with ${label} keeps the session`, async ({ page }) => {
+        const state = await stubAccount(page);
+        await installSession(page);
+        await expect(page.getByRole('button', { name: /Genesis ID.*Plus/ })).toBeVisible();
+        await page.route(`${identityOrigin}/api/v1/account/me`, (route) => {
+            state.requests += 1;
+            return route.fulfill({ status: 200, contentType: 'text/html', body });
+        });
+        await page.locator('[data-genesis-id-trigger]').click();
+        await expect(page.getByRole('dialog')).toContainText(transientNote);
+        await expect(page.getByText(included)).toHaveCount(0);
+        expect(await page.evaluate((key) => JSON.parse(sessionStorage.getItem(key)).uid, sessionKey)).toBe('local-editor-a');
+        expect(state.requests).toBe(2);
     });
 }

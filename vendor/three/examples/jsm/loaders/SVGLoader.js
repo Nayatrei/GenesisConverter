@@ -12,7 +12,7 @@ import {
 	SRGBColorSpace,
 	Vector2,
 	Vector3
-} from '../../../build/three.module.js?v=r-44441ea17a61b442';
+} from '../../../build/three.module.js?v=r-3a6ae28176382229';
 
 const COLOR_SPACE_SVG = SRGBColorSpace;
 

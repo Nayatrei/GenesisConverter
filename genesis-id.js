@@ -77,10 +77,21 @@
         return status === 401 || status === 403;
     }
 
-    // Securetoken answers a rejected refresh token (INVALID_REFRESH_TOKEN,
-    // TOKEN_EXPIRED, USER_DISABLED, USER_NOT_FOUND, ...) with HTTP 400.
-    function isRefreshRejection(status) {
-        return status === 400 || status === 401 || status === 403;
+    // Firebase's documented securetoken errors that mean this refresh token can
+    // never work again. Other codes (API key, grant type, payload, project
+    // mismatch) are configuration or transient problems and keep the session.
+    const DEFINITIVE_REFRESH_ERRORS = new Set([
+        'TOKEN_EXPIRED',
+        'USER_DISABLED',
+        'USER_NOT_FOUND',
+        'INVALID_REFRESH_TOKEN',
+        'MISSING_REFRESH_TOKEN'
+    ]);
+
+    function isRefreshRejection(_status, code) {
+        // Messages can carry detail after the code, e.g. "TOKEN_EXPIRED : ...".
+        const normalized = String(code || '').trim().split(/[\s:]/u)[0].toUpperCase();
+        return DEFINITIVE_REFRESH_ERRORS.has(normalized);
     }
 
     function readMeta(name, fallback = '') {
@@ -244,9 +255,23 @@
         try {
             const response = await fetch(url, { ...options, signal: controller.signal });
             // Consume within the timeout too; a stalled response body is not fresh account data.
-            const body = await response.json().catch(() => null);
+            let body = null;
+            let readable = true;
+            try {
+                body = await response.json();
+            } catch {
+                readable = false;
+            }
             if (timedOut) throw new GenesisIdError('Genesis ID did not respond in time.', { code: 'timeout' });
-            return { ok: response.ok, status: response.status, json: async () => body };
+            return {
+                ok: response.ok,
+                status: response.status,
+                // Reproduces the read failure so readResponseJson can classify it.
+                json: async () => {
+                    if (!readable) throw new SyntaxError('Unreadable response body.');
+                    return body;
+                }
+            };
         } catch (error) {
             if (error instanceof GenesisIdError) throw error;
             throw new GenesisIdError(
@@ -258,12 +283,23 @@
         }
     }
 
-    async function readResponseJson(response, fallbackMessage, isAuthStatus = () => false) {
-        const body = await response.json().catch(() => null);
+    async function readResponseJson(response, fallbackMessage, isAuthFailure = () => false) {
+        let body = null;
+        let readable = true;
+        try {
+            body = await response.json();
+        } catch {
+            readable = false;
+        }
+        const status = Number(response.status) || 0;
         if (!response.ok) {
-            const status = Number(response.status) || 0;
             const code = typeof body?.error?.message === 'string' ? body.error.message : '';
-            throw new GenesisIdError(fallbackMessage, { status, code, auth: isAuthStatus(status) });
+            throw new GenesisIdError(fallbackMessage, { status, code, auth: isAuthFailure(status, code) });
+        }
+        // A success status whose body was cut off or is not a JSON object (for
+        // example a proxy's HTML page) says nothing about the account: transient.
+        if (!readable || !body || typeof body !== 'object' || Array.isArray(body)) {
+            throw new GenesisIdError('Genesis ID returned an unreadable response.', { status, code: 'network' });
         }
         return body;
     }
