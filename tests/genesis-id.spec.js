@@ -399,6 +399,7 @@ test('return navigation accepts only same-origin root-relative paths', async ({ 
     ), [
         '//evil.com',
         '/.//evil.com',
+        '/..//evil.com',
         '/%2e//evil.com',
         '/\\evil.com',
         '\\\\evil.com',
@@ -415,7 +416,7 @@ test('return navigation accepts only same-origin root-relative paths', async ({ 
         '/guides/image-to-stl.html'
     ]);
     for (const vector of [
-        '//evil.com', '/.//evil.com', '/%2e//evil.com', '/\\evil.com', '\\\\evil.com', '/x%0d%0a', '/x\u0000',
+        '//evil.com', '/.//evil.com', '/..//evil.com', '/%2e//evil.com', '/\\evil.com', '\\\\evil.com', '/x%0d%0a', '/x\u0000',
         'https://evil.com/x', 'javascript:alert(1)', '/%2F%2Fevil.com', '/%5Cevil.com', '/auth/callback/',
         '/AUTH/Callback?code=x'
     ]) expect(results[vector], vector).toBe('/');

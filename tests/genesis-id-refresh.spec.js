@@ -433,3 +433,34 @@ for (const [label, body] of [
         expect(state.requests).toBe(2);
     });
 }
+
+for (const [label, query, seedPending] of [
+    ['without a pending transaction', `error=access_denied&state=${'f'.repeat(43)}`, false],
+    ['with a different pending state', `error=server_error&state=${'f'.repeat(43)}`, true]
+]) {
+    test(`a forged ?error= callback ${label} leaves the connected session alone`, async ({ page }) => {
+        await stubAccount(page);
+        await installSession(page);
+        await expect(page.getByRole('button', { name: /Genesis ID.*Plus/ })).toBeVisible();
+        const before = await page.evaluate((key) => sessionStorage.getItem(key), sessionKey);
+        if (seedPending) {
+            await page.evaluate(() => sessionStorage.setItem('genesis:id:pending:v1', JSON.stringify({
+                schemaVersion: 1,
+                appId: 'genesis-editor',
+                callbackUri: new URL('/auth/callback/', location.origin).toString(),
+                state: 'p'.repeat(43),
+                verifier: 'v'.repeat(86),
+                returnTo: '/3d-obj',
+                work: null,
+                createdAt: Date.now()
+            })));
+        }
+        await page.goto(`/auth/callback/?${query}`);
+        await expect(page.getByRole('heading', { name: 'Could not connect Genesis ID' })).toBeVisible();
+        expect(await page.evaluate((key) => sessionStorage.getItem(key), sessionKey)).toBe(before);
+        expect(await page.evaluate(() => sessionStorage.getItem('genesis:id:notice:v1'))).toBeNull();
+        await page.getByRole('link', { name: 'Back to Genesis Editor' }).click();
+        await expect(page.getByRole('button', { name: /Genesis ID.*Plus/ })).toBeVisible();
+        await expect(page.locator('.genesis-id-message')).toHaveCount(0);
+    });
+}
