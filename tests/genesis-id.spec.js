@@ -591,3 +591,29 @@ test('a failed code exchange keeps the original page for the error link', async 
     await page.getByRole('link', { name: 'Back to Genesis Editor' }).click();
     await page.waitForURL((url) => url.pathname === '/annotate');
 });
+
+test('Connect is a 44px touch target with readable text in the compact header only', async ({ page }) => {
+    for (const [width, height, compact] of [[375, 812, true], [320, 700, true], [1440, 1000, false]]) {
+        await page.setViewportSize({ width, height });
+        for (const route of ['/', '/raster']) {
+            await page.goto(route);
+            const metrics = await page.getByRole('button', { name: 'Connect Genesis ID' }).evaluate((button) => {
+                const box = button.getBoundingClientRect();
+                return {
+                    height: box.height,
+                    right: box.right,
+                    fontSize: Number.parseFloat(getComputedStyle(button).fontSize),
+                    overflow: document.documentElement.scrollWidth > innerWidth
+                };
+            });
+            expect(metrics.overflow, `${route} at ${width}`).toBe(false);
+            expect(metrics.right, `${route} at ${width}`).toBeLessThanOrEqual(width);
+            if (compact) {
+                expect(metrics.height, `${route} at ${width}`).toBeGreaterThanOrEqual(44);
+                expect(metrics.fontSize, `${route} at ${width}`).toBeGreaterThanOrEqual(12);
+            } else {
+                expect(metrics.height, `${route} at ${width}`).toBeLessThanOrEqual(42);
+            }
+        }
+    }
+});

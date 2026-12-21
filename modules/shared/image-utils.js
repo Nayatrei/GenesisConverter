@@ -1,4 +1,4 @@
-import { TRANSPARENT_ALPHA_CUTOFF } from '../config.js?v=r-fa9d0231804e8f7f';
+import { TRANSPARENT_ALPHA_CUTOFF } from '../config.js?v=r-44441ea17a61b442';
 
 /**
  * Returns true if any pixel in imageData has alpha <= TRANSPARENT_ALPHA_CUTOFF.

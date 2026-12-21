@@ -233,3 +233,27 @@
         display: none;
     }
 }
+
+/* Compact header (matches stage-theme's <=1023px Tools disclosure): stage-theme
+   shrinks the header controls to 36px and 9-10px text. Give the account control
+   a 44px touch target and readable text there; the desktop header is unchanged. */
+@media (max-width: 1023px) {
+    body.immersive-stage .stage-header [data-genesis-id-slot] :is(.genesis-id-connect, .genesis-id-account) {
+        min-height: 44px;
+        padding: 10px 14px;
+        font-size: 13px;
+        line-height: 1.2;
+        white-space: nowrap;
+    }
+
+    body.immersive-stage .stage-header [data-genesis-id-slot] .genesis-id-account small {
+        font-size: 11px;
+    }
+}
+
+@media (max-width: 380px) {
+    body.immersive-stage .stage-header [data-genesis-id-slot] :is(.genesis-id-connect, .genesis-id-account) {
+        padding-inline: 10px;
+        font-size: 12px;
+    }
+}

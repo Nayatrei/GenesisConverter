@@ -1,5 +1,5 @@
-import { compressPdf } from './pdf-compression.js?v=r-fa9d0231804e8f7f';
-import { sanitizePdfFilename } from './pdf-utils.js?v=r-fa9d0231804e8f7f';
+import { compressPdf } from './pdf-compression.js?v=r-44441ea17a61b442';
+import { sanitizePdfFilename } from './pdf-utils.js?v=r-44441ea17a61b442';
 
 const MODES = new Set(['optimize', 'simplify', 'rasterize']);
 const PRESETS = new Set(['high', 'balanced', 'small']);

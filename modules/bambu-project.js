@@ -2,8 +2,8 @@ import {
     BAMBU_PROJECT_APP_VERSION,
     BAMBU_PROJECT_3MF_VERSION,
     BAMBU_PROJECT_NOZZLE_DIAMETER
-} from './config.js?v=r-fa9d0231804e8f7f';
-import { getBambuPrinterTemplate, buildBambuProjectSettings } from './bambu/templates.js?v=r-fa9d0231804e8f7f';
+} from './config.js?v=r-44441ea17a61b442';
+import { getBambuPrinterTemplate, buildBambuProjectSettings } from './bambu/templates.js?v=r-44441ea17a61b442';
 
 const MESH_POSITION_EPSILON = 1e-5;
 
