@@ -617,3 +617,12 @@ test('Connect is a 44px touch target with readable text in the compact header on
         }
     }
 });
+
+test('the callback page still offers a way back when genesis-id.js fails to load', async ({ page }) => {
+    await page.route('**/genesis-id.js*', (route) => route.abort());
+    await page.goto(`/auth/callback/?code=${'c'.repeat(43)}&state=${'s'.repeat(43)}`);
+    await expect(page.getByRole('heading', { name: 'Could not connect Genesis ID' })).toBeVisible();
+    await expect(page.locator('#callback-status')).toContainText('Genesis ID could not load. Please try again.');
+    await expect(page.getByRole('link', { name: 'Back to Genesis Editor' })).toHaveAttribute('href', '/');
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeHidden();
+});
