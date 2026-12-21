@@ -88,6 +88,8 @@ test('connection request binds app, exact callback, state, and S256 PKCE', async
     await page.waitForURL((url) => url.origin === identityOrigin);
 
     const authorizeUrl = new URL(page.url());
+    expect(authorizeUrl.pathname).toBe('/login');
+    expect(authorizeUrl.searchParams.has('prompt')).toBe(false);
     expect(authorizeUrl.searchParams.get('app_id')).toBe('genesis-editor');
     expect(authorizeUrl.searchParams.get('redirect_uri')).toBe(`${appOrigin}/auth/callback/`);
     expect(authorizeUrl.searchParams.get('code_challenge_method')).toBe('S256');
@@ -99,6 +101,7 @@ test('connection request binds app, exact callback, state, and S256 PKCE', async
     expect(pending.appId).toBe('genesis-editor');
     expect(pending.callbackUri).toBe(`${appOrigin}/auth/callback/`);
     expect(pending.state).toBe(authorizeUrl.searchParams.get('state'));
+    expect(pending.verifier).toMatch(/^[A-Za-z0-9_-]{86}$/);
     const expectedChallenge = crypto.createHash('sha256').update(pending.verifier).digest('base64url');
     expect(authorizeUrl.searchParams.get('code_challenge')).toBe(expectedChallenge);
 });
@@ -360,4 +363,67 @@ test('managed token rejects another application before loading account data', as
     }, wrongAppToken);
     expect(error).toContain('not bound to this Agent application');
     expect(accountRequests).toBe(0);
+});
+
+test('local disconnect asks the next connection, once, to show the account chooser', async ({ page }) => {
+    await mockAccount(page);
+    await page.route(`${identityOrigin}/login**`, (route) => route.fulfill({
+        contentType: 'text/html',
+        body: '<!doctype html><title>Genesis ID test authorization</title>'
+    }));
+    await page.goto('/');
+    await page.evaluate(async (token) => window.GenesisId.useManagedIdToken(token), managedToken());
+    await page.getByRole('button', { name: /Genesis ID.*Sparks/ }).click();
+    await page.getByRole('button', { name: 'Disconnect this device' }).click();
+    // A new tab of the same browser honors the marker as well.
+    expect(await page.evaluate(() => localStorage.getItem('genesis:id:select-account:v1'))).toBe('1');
+
+    await page.getByRole('button', { name: 'Connect Genesis ID' }).click();
+    await page.waitForURL((url) => url.origin === identityOrigin);
+    const first = new URL(page.url());
+    expect(first.pathname).toBe('/login');
+    expect(first.searchParams.get('prompt')).toBe('select_account');
+    expect(first.searchParams.get('redirect_uri')).toBe(`${appOrigin}/auth/callback/`);
+
+    await page.goto('/');
+    expect(await page.evaluate(() => localStorage.getItem('genesis:id:select-account:v1'))).toBeNull();
+    await page.getByRole('button', { name: 'Connect Genesis ID' }).click();
+    await page.waitForURL((url) => url.origin === identityOrigin);
+    expect(new URL(page.url()).searchParams.has('prompt')).toBe(false);
+});
+
+test('return navigation accepts only same-origin root-relative paths', async ({ page }) => {
+    await page.goto('/');
+    const results = await page.evaluate((vectors) => Object.fromEntries(
+        vectors.map((vector) => [vector, window.GenesisId.safeReturnTo(vector)])
+    ), [
+        '//evil.com',
+        '/.//evil.com',
+        '/%2e//evil.com',
+        '/\\evil.com',
+        '\\\\evil.com',
+        '/x%0d%0a',
+        '/x\u0000',
+        'https://evil.com/x',
+        'javascript:alert(1)',
+        '/%2F%2Fevil.com',
+        '/%5Cevil.com',
+        '/auth/callback/',
+        '/AUTH/Callback?code=x',
+        '/pdf?qa=1#x',
+        '/raster',
+        '/guides/image-to-stl.html'
+    ]);
+    for (const vector of [
+        '//evil.com', '/.//evil.com', '/%2e//evil.com', '/\\evil.com', '\\\\evil.com', '/x%0d%0a', '/x\u0000',
+        'https://evil.com/x', 'javascript:alert(1)', '/%2F%2Fevil.com', '/%5Cevil.com', '/auth/callback/',
+        '/AUTH/Callback?code=x'
+    ]) expect(results[vector], vector).toBe('/');
+    expect(results['/pdf?qa=1#x']).toBe('/pdf?qa=1#x');
+    expect(results['/raster']).toBe('/raster');
+    expect(results['/guides/image-to-stl.html']).toBe('/guides/image-to-stl.html');
+    for (const value of Object.values(results)) {
+        expect(value.startsWith('//')).toBe(false);
+        expect(value.startsWith('/\\')).toBe(false);
+    }
 });

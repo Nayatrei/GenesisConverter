@@ -3,10 +3,17 @@
 
     const SESSION_KEY = 'genesis:id:session:v1';
     const PENDING_KEY = 'genesis:id:pending:v1';
+    // Local disconnect asks the next connection to show the Genesis ID account
+    // chooser. localStorage (not sessionStorage) so a new tab honors it too; the
+    // value is a bare marker, never account data or a credential.
+    const SELECT_ACCOUNT_KEY = 'genesis:id:select-account:v1';
     const PENDING_TTL_MS = 10 * 60 * 1000;
     const TOKEN_REFRESH_SKEW_MS = 60 * 1000;
     const ACCOUNT_REFRESH_MS = 60 * 1000;
     const REQUEST_TIMEOUT_MS = 15 * 1000;
+    // 64 random bytes -> 86 base64url characters (RFC 7636 allows 43-128).
+    const PKCE_VERIFIER_BYTES = 64;
+    const MAX_RETURN_PATH_LENGTH = 2048;
     const MICROCREDITS_PER_SPARK = 1_000_000;
     const sparkNumberFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 6 });
     const slots = new Set();
@@ -57,14 +64,43 @@
         return base64Url(new Uint8Array(digest));
     }
 
-    function safeReturnTo(candidate) {
+    const UNSAFE_PATH_CHARACTERS = /[\\\u0000-\u001F\u007F]/u;
+
+    function decodedPath(pathname) {
         try {
-            const target = new URL(candidate || '/', global.location.origin);
-            if (target.origin !== global.location.origin || target.pathname.startsWith('/auth/callback')) return '/';
-            return `${target.pathname}${target.search}${target.hash}`;
+            return decodeURIComponent(pathname);
         } catch {
-            return '/';
+            return null;
         }
+    }
+
+    // Accepts only a same-origin, root-relative path. The returned string is
+    // handed to location.replace(), so it must never be protocol-relative
+    // (`//host`, `/\\host`) once the browser normalizes it.
+    function safeReturnTo(candidate) {
+        const fallback = '/';
+        if (typeof candidate !== 'string' || !candidate || candidate.length > MAX_RETURN_PATH_LENGTH) return fallback;
+        if (candidate[0] !== '/' || candidate[1] === '/' || UNSAFE_PATH_CHARACTERS.test(candidate)) return fallback;
+        let target;
+        try {
+            target = new URL(candidate, global.location.origin);
+        } catch {
+            return fallback;
+        }
+        if (target.origin !== global.location.origin || target.username || target.password) return fallback;
+        const { pathname } = target;
+        // Dot segments (`/.//x`, `/%2e//x`) collapse into `//x` during URL parsing.
+        if (!pathname.startsWith('/') || pathname.startsWith('//') || pathname.includes('\\')) return fallback;
+        const decoded = decodedPath(pathname);
+        if (
+            decoded === null
+            || decoded.startsWith('//')
+            || UNSAFE_PATH_CHARACTERS.test(decoded)
+            || decoded.toLowerCase().startsWith('/auth/callback')
+        ) return fallback;
+        const result = `${pathname}${target.search}${target.hash}`;
+        if (result[0] !== '/' || result[1] === '/' || result[1] === '\\') return fallback;
+        return result;
     }
 
     function readJsonStorage(key) {
@@ -380,6 +416,7 @@
         disconnect.type = 'button';
         disconnect.textContent = 'Disconnect this device';
         disconnect.addEventListener('click', () => {
+            requestAccountChooser();
             clearSession();
             slots.forEach((current) => renderDisconnected(current));
         });
@@ -459,10 +496,28 @@
         await refreshAccount();
     }
 
+    function requestAccountChooser() {
+        try {
+            global.localStorage.setItem(SELECT_ACCOUNT_KEY, '1');
+        } catch {
+            // The chooser is a convenience; disconnect still succeeds without storage.
+        }
+    }
+
+    function consumeAccountChooser() {
+        try {
+            const requested = global.localStorage.getItem(SELECT_ACCOUNT_KEY) === '1';
+            global.localStorage.removeItem(SELECT_ACCOUNT_KEY);
+            return requested;
+        } catch {
+            return false;
+        }
+    }
+
     async function beginConnection(returnTo = `${global.location.pathname}${global.location.search}${global.location.hash}`) {
         const config = getConfig();
         const state = randomValue(32);
-        const verifier = randomValue(32);
+        const verifier = randomValue(PKCE_VERIFIER_BYTES);
         const challenge = await pkceChallenge(verifier);
         writeJsonStorage(PENDING_KEY, {
             schemaVersion: 1,
@@ -473,12 +528,14 @@
             returnTo: safeReturnTo(returnTo),
             createdAt: Date.now()
         });
-        const authorize = new URL('/', config.identityOrigin);
+        const authorize = new URL('/login', config.identityOrigin);
         authorize.searchParams.set('app_id', config.appId);
         authorize.searchParams.set('redirect_uri', config.callbackUri);
         authorize.searchParams.set('state', state);
         authorize.searchParams.set('code_challenge', challenge);
         authorize.searchParams.set('code_challenge_method', 'S256');
+        // Older portals ignore unknown parameters, so this is safe in any deploy order.
+        if (consumeAccountChooser()) authorize.searchParams.set('prompt', 'select_account');
         global.location.assign(authorize.toString());
     }
 
@@ -502,6 +559,7 @@
             || pending.state !== state
             || typeof pending.verifier !== 'string'
             || pending.verifier.length < 43
+            || pending.verifier.length > 128
             || !Number.isFinite(pending.createdAt)
             || pending.createdAt > Date.now() + 5000
             || Date.now() - pending.createdAt > PENDING_TTL_MS
@@ -581,10 +639,12 @@
         beginConnection,
         completeCallback,
         disconnect() {
+            requestAccountChooser();
             clearSession();
             return mountAll();
         },
         mountAll,
+        safeReturnTo,
         useManagedIdToken
     });
 
