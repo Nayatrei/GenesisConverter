@@ -2,6 +2,8 @@ const crypto = require('node:crypto');
 const { test, expect } = require('@playwright/test');
 
 const identityOrigin = 'https://id.genesisframeworks.com';
+// Follow playwright.config.js so the suite also runs on a non-default PLAYWRIGHT_PORT.
+const appOrigin = `http://127.0.0.1:${process.env.PLAYWRIGHT_PORT || '4173'}`;
 
 function base64UrlJson(value) {
     return Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -87,9 +89,7 @@ test('connection request binds app, exact callback, state, and S256 PKCE', async
 
     const authorizeUrl = new URL(page.url());
     expect(authorizeUrl.searchParams.get('app_id')).toBe('genesis-editor');
-    expect(authorizeUrl.searchParams.get('redirect_uri')).toBe(
-        'http://127.0.0.1:4173/auth/callback/'
-    );
+    expect(authorizeUrl.searchParams.get('redirect_uri')).toBe(`${appOrigin}/auth/callback/`);
     expect(authorizeUrl.searchParams.get('code_challenge_method')).toBe('S256');
     expect(authorizeUrl.searchParams.get('state')).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(authorizeUrl.searchParams.get('code_challenge')).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -97,7 +97,7 @@ test('connection request binds app, exact callback, state, and S256 PKCE', async
     await page.goBack();
     const pending = await page.evaluate(() => JSON.parse(sessionStorage.getItem('genesis:id:pending:v1')));
     expect(pending.appId).toBe('genesis-editor');
-    expect(pending.callbackUri).toBe('http://127.0.0.1:4173/auth/callback/');
+    expect(pending.callbackUri).toBe(`${appOrigin}/auth/callback/`);
     expect(pending.state).toBe(authorizeUrl.searchParams.get('state'));
     const expectedChallenge = crypto.createHash('sha256').update(pending.verifier).digest('base64url');
     expect(authorizeUrl.searchParams.get('code_challenge')).toBe(expectedChallenge);
@@ -161,7 +161,7 @@ test('callback exchanges once and renders canonical Spark account state', async 
     expect(accountMock.creditRequests()).toBe(0);
     expect(exchangeBody).toEqual({
         appId: 'genesis-editor',
-        redirectUri: 'http://127.0.0.1:4173/auth/callback/',
+        redirectUri: `${appOrigin}/auth/callback/`,
         code,
         codeVerifier: verifier,
         state
