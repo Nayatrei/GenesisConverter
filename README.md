@@ -9,7 +9,8 @@ Genesis ID is an optional account connection. Every converter remains available
 without signing in. **Connect Genesis ID** uses central authorization-code SSO
 (`https://id.genesisframeworks.com/login`) with S256 PKCE and an exact callback;
 the app displays only tier and whole-Spark balances. Files loaded in a tool are
-kept across the sign-in round trip (or the user is asked first), a cancelled
+kept across the sign-in round trip, encrypted in this browser with a key that
+stays in the tab (or the user is asked first), a cancelled
 sign-in returns to the same page, and **Disconnect this device** makes the next
 connection show the account chooser. See
 [`docs/genesis-id-integration.md`](docs/genesis-id-integration.md) for the

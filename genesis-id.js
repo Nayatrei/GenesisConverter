@@ -12,14 +12,23 @@
     const NOTICE_KEY = 'genesis:id:notice:v1';
     const RETRY_KEY = 'genesis:id:retry:v1';
     const RETRY_SIGNAL_TTL_MS = 60 * 1000;
-    // Names the IndexedDB entry (the pending state) whose files the returning
-    // page should restore. The files themselves never enter Web Storage.
+    // Names the encrypted IndexedDB entry the returning page should restore and
+    // carries its key ({ id, key }). The files themselves never enter Web Storage.
     const RESTORE_KEY = 'genesis:id:restore:v1';
-    // Work preservation: the tool's original input files are kept in this
-    // origin's IndexedDB only for the round trip to Genesis ID, keyed by the
-    // pending state, and removed on restore, callback error, or expiry.
+    // Work preservation: the tool's original input files are encrypted with a
+    // per-attempt AES-GCM key and kept in this origin's IndexedDB only for the
+    // round trip to Genesis ID. The key lives only in this tab's sessionStorage
+    // (the pending transaction, then the one-shot restore signal), so an entry
+    // left behind is unreadable ciphertext; the next Editor visit removes any
+    // entry older than the pending lifetime.
     const WORK_DB_NAME = 'genesis-id-work';
     const WORK_STORE = 'entries';
+    const WORK_SCHEMA_VERSION = 2;
+    // Set once this browser has stored work, so browsers without
+    // indexedDB.databases() never create the database just to sweep it.
+    const WORK_MARKER_KEY = 'genesis:id:work-used:v1';
+    const WORK_REF_ID = /^[A-Za-z0-9_-]{32}$/u;
+    const WORK_REF_KEY = /^[A-Za-z0-9_-]{43}$/u;
     const WORK_MAX_BYTES = 50 * 1024 * 1024;
     const WORK_RESTORE_WAIT_MS = 30 * 1000;
     const WORK_PROVIDER_ID = /^[a-z0-9-]{1,40}$/u;
@@ -50,9 +59,12 @@
     let resumeTimer = null;
     let transientFailures = 0;
     let widgetNotice = '';
+    let widgetNoticeClearQueued = false;
     let retryRequested = false;
     const workProviders = new Map();
     let workRestore = null;
+    // Files of a failed callback that "Try again" carries into the new attempt.
+    let carriedWork = null;
 
     // `auth: true` marks a definitive failure: the stored session can never
     // succeed again and must be removed. Everything else is treated as transient.
@@ -491,21 +503,39 @@
         shell.append(status);
     }
 
+    // One-shot notices appear in the next render pass (every slot), then clear,
+    // so later re-renders and account refreshes do not bring them back.
+    function takeWidgetNotice() {
+        const text = widgetNotice;
+        if (text && !widgetNoticeClearQueued) {
+            widgetNoticeClearQueued = true;
+            queueMicrotask(() => {
+                widgetNotice = '';
+                widgetNoticeClearQueued = false;
+            });
+        }
+        return text;
+    }
+
     function showWidgetNotice(text) {
-        widgetNotice = text;
+        let shown = false;
         slots.forEach((slot) => {
             const shell = slot.querySelector('.genesis-id-widget');
             if (!shell) return;
             shell.querySelector('.genesis-id-message.is-neutral')?.remove();
             appendNotice(shell, text);
+            shown = true;
         });
+        // Not rendered yet: the first render shows it instead.
+        if (!shown) widgetNotice = text;
     }
 
     // Without an explicit message the widget shows the one-shot return notice
     // (for example a cancelled sign-in) in a neutral tone.
     function renderDisconnected(slot, message = '') {
-        const neutral = !message && Boolean(widgetNotice);
-        const text = message || widgetNotice;
+        const notice = message ? '' : takeWidgetNotice();
+        const neutral = !message && Boolean(notice);
+        const text = message || notice;
         slot.replaceChildren();
         const shell = document.createElement('div');
         shell.className = 'genesis-id-widget is-disconnected';
@@ -601,7 +631,7 @@
             if (opening) void refreshAccount();
         });
         shell.append(trigger, menu);
-        appendNotice(shell, note ? '' : widgetNotice);
+        appendNotice(shell, note ? '' : takeWidgetNotice());
         slot.append(shell);
         // Decide at commit time, not request start: never steal focus back from another tool.
         if (focusSelector) slot.querySelector(focusSelector)?.focus({ preventScroll: true });
@@ -682,10 +712,15 @@
         slots.forEach((slot) => { if (!slot.isConnected) slots.delete(slot); });
         found.forEach((slot) => slots.add(slot));
         // Callback-only documents own an authentication transition, not an account widget.
-        if (!slots.size) return;
+        if (!slots.size) {
+            releaseCarriedWork();
+            return;
+        }
         if (retryRequested) {
             retryRequested = false;
-            if (!readJsonStorage(SESSION_KEY)) {
+            if (readJsonStorage(SESSION_KEY)) {
+                releaseCarriedWork();
+            } else {
                 slots.forEach((slot) => renderDisconnected(slot));
                 slots.forEach((slot) => {
                     const button = slot.querySelector('.genesis-id-connect');
@@ -695,9 +730,13 @@
                     // Navigating before the load event can replace this history
                     // entry; wait so Back from the portal returns here.
                     await documentLoaded();
-                    if (await beginConnection() === false) slots.forEach((slot) => renderDisconnected(slot));
+                    if (await beginConnection() === false) {
+                        releaseCarriedWork();
+                        slots.forEach((slot) => renderDisconnected(slot));
+                    }
                     return;
                 } catch (error) {
+                    releaseCarriedWork();
                     slots.forEach((slot) => renderDisconnected(
                         slot,
                         error instanceof Error ? error.message : 'Could not start the Genesis ID connection.'
@@ -722,17 +761,33 @@
         global.location.replace(safeReturnTo(returnTo));
     }
 
+    function currentPath() {
+        return safeReturnTo(`${global.location.pathname}${global.location.search}${global.location.hash}`);
+    }
+
+    // Returns the restore promise (if any) so the expiry sweep runs after it.
     function consumeReturnSignals() {
-        if (isCallbackDocument()) return;
+        if (isCallbackDocument()) return null;
         const notice = takeSessionValue(NOTICE_KEY);
         widgetNotice = Object.hasOwn(NOTICES, notice || '') ? NOTICES[notice] : '';
         const retryAt = Number(takeSessionValue(RETRY_KEY));
         retryRequested = Number.isFinite(retryAt)
             && retryAt <= Date.now() + 5000
             && Date.now() - retryAt <= RETRY_SIGNAL_TTL_MS;
-        const restoreKey = takeSessionValue(RESTORE_KEY);
-        if (restoreKey) void resumePreservedWork(restoreKey);
-        else resumeWorkAfterHistoryReload();
+        const restore = parseWorkRef(takeSessionValue(RESTORE_KEY));
+        if (restore && retryRequested) {
+            // "Try again" reuses the same encrypted entry for the new attempt.
+            carriedWork = restore;
+            return null;
+        }
+        if (restore) return resumePreservedWork(restore);
+        return resumeWorkAfterHistoryReload();
+    }
+
+    function releaseCarriedWork() {
+        const ref = carriedWork;
+        carriedWork = null;
+        if (ref) void resumePreservedWork(ref);
     }
 
     // Back from the portal without the back/forward cache reloads the page, so
@@ -742,19 +797,18 @@
         try {
             navigationType = global.performance?.getEntriesByType?.('navigation')?.[0]?.type || '';
         } catch {
-            return;
+            return null;
         }
-        if (navigationType !== 'back_forward') return;
+        if (navigationType !== 'back_forward') return null;
         const pending = readJsonStorage(PENDING_KEY);
-        if (!pending?.preservedWork || typeof pending.state !== 'string') return;
-        const here = safeReturnTo(`${global.location.pathname}${global.location.search}${global.location.hash}`);
-        if (pending.returnTo !== here) return;
+        const work = pendingWork(pending);
+        if (!work || pending.returnTo !== currentPath()) return null;
         try {
-            writeJsonStorage(PENDING_KEY, { ...pending, preservedWork: false });
+            writeJsonStorage(PENDING_KEY, { ...pending, work: null });
         } catch {
-            return;
+            return null;
         }
-        void resumePreservedWork(pending.state);
+        return resumePreservedWork(work);
     }
 
     // ---- Work preservation -------------------------------------------------
@@ -763,13 +817,16 @@
     // provider:
     //   GenesisId.registerWorkProvider(id, {
     //       hasWork(): boolean,                       // synchronous
-    //       snapshot(): Promise<{ files: File[], data?: cloneable } | null>,
+    //       hasUnsavedChanges?(): boolean,            // optional, synchronous
+    //       snapshot(): Promise<{ files: File[], data?: JSON-safe } | null>,
     //       restore({ files, data }): Promise<void> | void
     //   })
-    // snapshot() returns null when the work cannot be preserved. If every
-    // provider with work can be preserved within WORK_MAX_BYTES, its files go to
-    // IndexedDB for the round trip and are fed back through restore() on the
-    // returning page. Otherwise the user confirms leaving first.
+    // snapshot() returns null when the work cannot be preserved. If WebCrypto is
+    // available and every provider with work fits within WORK_MAX_BYTES, its
+    // files are encrypted into IndexedDB for the round trip and fed back
+    // through restore() on the returning page. Otherwise, or when a provider
+    // reports unsaved changes that only live in memory, the user confirms
+    // leaving first.
 
     function registerWorkProvider(id, provider) {
         if (
@@ -795,10 +852,44 @@
         });
     }
 
+    // Optional provider hook: state that is not part of the preserved files
+    // (markup, crops, page choices). Its loss needs the user's confirmation.
+    function hasUnsavedChanges([, provider]) {
+        if (typeof provider.hasUnsavedChanges !== 'function') return false;
+        try {
+            return provider.hasUnsavedChanges() === true;
+        } catch {
+            return true;
+        }
+    }
+
     function isFreshWork(record) {
         return Number.isFinite(record?.createdAt)
             && record.createdAt <= Date.now() + 5000
             && Date.now() - record.createdAt <= PENDING_TTL_MS;
+    }
+
+    function parseWorkRef(value) {
+        let ref = value;
+        if (typeof value === 'string') {
+            try {
+                ref = JSON.parse(value);
+            } catch {
+                return null;
+            }
+        }
+        return typeof ref?.id === 'string' && WORK_REF_ID.test(ref.id)
+            && typeof ref?.key === 'string' && WORK_REF_KEY.test(ref.key)
+            ? { id: ref.id, key: ref.key }
+            : null;
+    }
+
+    function pendingWork(pending) {
+        return parseWorkRef(pending?.work);
+    }
+
+    function writeRestoreSignal(ref) {
+        writeSessionValue(RESTORE_KEY, JSON.stringify({ id: ref.id, key: ref.key }));
     }
 
     function openWorkDb() {
@@ -833,48 +924,117 @@
         }
     }
 
-    async function workDbMayExist() {
-        if (!global.indexedDB) return false;
-        if (typeof global.indexedDB.databases !== 'function') return true;
+    function markWorkStorageUsed() {
         try {
-            return (await global.indexedDB.databases()).some((database) => database.name === WORK_DB_NAME);
-        } catch {
+            global.localStorage.setItem(WORK_MARKER_KEY, '1');
             return true;
+        } catch {
+            return false;
         }
     }
 
-    function putWork(key, record) {
-        return withWorkStore('readwrite', (store) => { store.put(record, key); });
+    // Only the sweep asks: every other operation names an entry this tab stored.
+    function workStorageUsed() {
+        if (!global.indexedDB) return false;
+        try {
+            return global.localStorage.getItem(WORK_MARKER_KEY) === '1';
+        } catch {
+            return false;
+        }
     }
 
-    async function deleteWork(key) {
-        if (typeof key !== 'string' || !key || !await workDbMayExist()) return;
-        await withWorkStore('readwrite', (store) => { store.delete(key); });
+    function putWork(id, record) {
+        return withWorkStore('readwrite', (store) => { store.put(record, id); });
+    }
+
+    async function deleteWork(id) {
+        if (typeof id !== 'string' || !id || !global.indexedDB) return;
+        await withWorkStore('readwrite', (store) => { store.delete(id); });
     }
 
     // Reads and deletes in one transaction: the files then live only in memory.
-    async function takeWork(key) {
-        if (typeof key !== 'string' || !key || !await workDbMayExist()) return null;
+    async function takeWork(id) {
+        if (typeof id !== 'string' || !id || !global.indexedDB) return null;
         return withWorkStore('readwrite', (store, setResult) => {
-            const request = store.get(key);
+            const request = store.get(id);
             request.onsuccess = () => {
                 setResult(request.result ?? null);
-                store.delete(key);
+                store.delete(id);
+            };
+        });
+    }
+
+    // Restarts the lifetime of a carried entry; false if it is gone or expired.
+    async function touchWork(id) {
+        return withWorkStore('readwrite', (store, setResult) => {
+            const request = store.get(id);
+            request.onsuccess = () => {
+                const record = request.result;
+                if (!record || record.schemaVersion !== WORK_SCHEMA_VERSION || !isFreshWork(record)) {
+                    if (record) store.delete(id);
+                    setResult(false);
+                    return;
+                }
+                store.put({ ...record, createdAt: Date.now() }, id);
+                setResult(true);
             };
         });
     }
 
     async function sweepExpiredWork() {
-        if (!await workDbMayExist()) return;
+        if (!workStorageUsed()) return;
         await withWorkStore('readwrite', (store) => {
             const request = store.openCursor();
             request.onsuccess = () => {
                 const cursor = request.result;
                 if (!cursor) return;
-                if (!isFreshWork(cursor.value)) cursor.delete();
+                if (cursor.value?.schemaVersion !== WORK_SCHEMA_VERSION || !isFreshWork(cursor.value)) cursor.delete();
                 cursor.continue();
             };
         });
+    }
+
+    function canEncryptWork() {
+        const subtle = global.crypto?.subtle;
+        return global.isSecureContext !== false
+            && typeof subtle?.generateKey === 'function'
+            && typeof subtle?.encrypt === 'function'
+            && typeof subtle?.decrypt === 'function'
+            && typeof subtle?.exportKey === 'function'
+            && typeof subtle?.importKey === 'function';
+    }
+
+    function base64UrlToBytes(text) {
+        const binary = atob(text.replaceAll('-', '+').replaceAll('_', '/'));
+        const bytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+        return bytes;
+    }
+
+    // Binds each ciphertext to its entry and position so parts cannot be swapped.
+    function workAad(id, part) {
+        return new TextEncoder().encode(`genesis-id-work:${id}:${part}`);
+    }
+
+    async function sealWork(key, id, part, bytes) {
+        const iv = global.crypto.getRandomValues(new Uint8Array(12));
+        const ciphertext = await global.crypto.subtle.encrypt(
+            { name: 'AES-GCM', iv, additionalData: workAad(id, part) },
+            key,
+            bytes
+        );
+        return { iv, ciphertext };
+    }
+
+    async function openSealedWork(key, id, part, sealed) {
+        if (!(sealed?.iv instanceof Uint8Array) || !(sealed?.ciphertext instanceof ArrayBuffer)) {
+            throw new Error('Saved work is damaged.');
+        }
+        return global.crypto.subtle.decrypt(
+            { name: 'AES-GCM', iv: sealed.iv, additionalData: workAad(id, part) },
+            key,
+            sealed.ciphertext
+        );
     }
 
     async function snapshotWork(active) {
@@ -891,14 +1051,82 @@
         return entries;
     }
 
+    // Encrypts one file at a time, so peak memory is the ciphertext so far plus
+    // a single plaintext copy (both bounded by WORK_MAX_BYTES).
+    async function storeWork(entries) {
+        if (!markWorkStorageUsed()) throw new Error('Work storage is unavailable.');
+        const id = randomValue(24);
+        const cryptoKey = await global.crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+        const key = base64Url(new Uint8Array(await global.crypto.subtle.exportKey('raw', cryptoKey)));
+        const sealedFiles = [];
+        const manifest = [];
+        for (const entry of entries) {
+            const files = [];
+            for (const file of entry.files) {
+                const plain = new Uint8Array(await file.arrayBuffer());
+                sealedFiles.push(await sealWork(cryptoKey, id, sealedFiles.length, plain));
+                plain.fill(0);
+                files.push({
+                    name: typeof file.name === 'string' ? file.name : '',
+                    type: file.type || '',
+                    lastModified: Number.isFinite(file.lastModified) ? file.lastModified : Date.now()
+                });
+            }
+            manifest.push({ id: entry.id, data: entry.data, files });
+        }
+        // Names, types and tool data are encrypted too; only timing metadata is clear.
+        const sealedManifest = await sealWork(cryptoKey, id, 'manifest', new TextEncoder().encode(JSON.stringify(manifest)));
+        await putWork(id, {
+            schemaVersion: WORK_SCHEMA_VERSION,
+            createdAt: Date.now(),
+            manifest: sealedManifest,
+            files: sealedFiles
+        });
+        return { id, key };
+    }
+
+    async function loadWork(ref) {
+        const record = await takeWork(ref.id);
+        if (!record || record.schemaVersion !== WORK_SCHEMA_VERSION || !isFreshWork(record)) {
+            throw new Error('Saved work is unavailable.');
+        }
+        const cryptoKey = await global.crypto.subtle.importKey('raw', base64UrlToBytes(ref.key), { name: 'AES-GCM' }, false, ['decrypt']);
+        const manifest = JSON.parse(new TextDecoder().decode(
+            await openSealedWork(cryptoKey, ref.id, 'manifest', record.manifest)
+        ));
+        if (!Array.isArray(manifest) || !Array.isArray(record.files)) throw new Error('Saved work is damaged.');
+        let index = 0;
+        const entries = [];
+        for (const entry of manifest) {
+            if (typeof entry?.id !== 'string' || !Array.isArray(entry.files)) throw new Error('Saved work is damaged.');
+            const files = [];
+            for (const meta of entry.files) {
+                const plain = await openSealedWork(cryptoKey, ref.id, index, record.files[index]);
+                index += 1;
+                files.push(new File([plain], String(meta?.name || 'file'), {
+                    type: String(meta?.type || ''),
+                    lastModified: Number(meta?.lastModified) || Date.now()
+                }));
+            }
+            entries.push({ id: entry.id, files, data: entry.data ?? null });
+        }
+        return entries;
+    }
+
     let activeConfirm = null;
 
-    function confirmReload() {
+    const CONFIRM_DETAILS = Object.freeze({
+        files: 'Files you added will need to be added again.',
+        edits: 'Your files will be restored, but unsaved edits will be lost.'
+    });
+
+    function confirmReload(reason = 'files') {
         if (activeConfirm) return activeConfirm;
+        const detailText = CONFIRM_DETAILS[reason] || CONFIRM_DETAILS.files;
         activeConfirm = new Promise((resolve) => {
             const dialog = document.createElement('dialog');
             if (typeof dialog.showModal !== 'function') {
-                resolve(global.confirm('Connecting Genesis ID reloads this page. Files you added will need to be added again.'));
+                resolve(global.confirm(`Connecting Genesis ID reloads this page. ${detailText}`));
                 return;
             }
             dialog.className = 'genesis-id-confirm';
@@ -910,7 +1138,7 @@
             title.textContent = 'Connecting Genesis ID reloads this page.';
             const detail = document.createElement('p');
             detail.id = 'genesis-id-confirm-detail';
-            detail.textContent = 'Files you added will need to be added again.';
+            detail.textContent = detailText;
             const actions = document.createElement('div');
             actions.className = 'genesis-id-confirm-actions';
             const stay = document.createElement('button');
@@ -942,52 +1170,56 @@
         return activeConfirm;
     }
 
-    // Returns whether to continue and whether files were preserved under `key`.
-    async function preserveWork(key) {
+    // Returns whether to continue and the stored entry ({ id, key }) if any.
+    async function preserveWork() {
         const active = providersWithWork();
-        if (!active.length) return { proceed: true, preserved: false };
-        let entries = null;
-        try {
-            entries = await snapshotWork(active);
-        } catch {
-            entries = null;
-        }
-        if (entries) {
+        if (!active.length) return { proceed: true, work: null };
+        let work = null;
+        if (canEncryptWork()) {
             try {
-                await putWork(key, { schemaVersion: 1, createdAt: Date.now(), entries });
-                return { proceed: true, preserved: true };
+                const entries = await snapshotWork(active);
+                if (entries) work = await storeWork(entries);
             } catch {
-                await deleteWork(key).catch(() => {});
+                work = null;
             }
         }
-        return { proceed: await confirmReload(), preserved: false };
+        const edits = active.some(hasUnsavedChanges);
+        if (work && !edits) return { proceed: true, work };
+        const proceed = await confirmReload(work ? 'edits' : 'files');
+        if (!proceed && work) await deleteWork(work.id).catch(() => {});
+        return { proceed, work: proceed ? work : null };
     }
 
-    async function discardPendingWork() {
+    // Deletes the previous attempt's entry. With `onlyForPath`, only when that
+    // attempt started on this page (a restored page still holds its files).
+    async function discardPendingWork(onlyForPath = null) {
         const pending = readJsonStorage(PENDING_KEY);
-        if (!pending?.preservedWork || typeof pending.state !== 'string') return;
-        await deleteWork(pending.state).catch(() => {});
+        const work = pendingWork(pending);
+        if (!work) return;
+        if (onlyForPath !== null && pending.returnTo !== onlyForPath) return;
+        await deleteWork(work.id).catch(() => {});
+        // Another Connect may have replaced the transaction during the delete.
+        const current = readJsonStorage(PENDING_KEY);
+        if (pendingWork(current)?.id !== work.id) return;
         try {
-            writeJsonStorage(PENDING_KEY, { ...pending, preservedWork: false });
+            writeJsonStorage(PENDING_KEY, { ...current, work: null });
         } catch {
             // The pending transaction stays valid; only its work entry is gone.
         }
     }
 
-    async function resumePreservedWork(key) {
-        let record = null;
+    async function resumePreservedWork(ref) {
+        let entries = null;
         try {
-            record = await takeWork(key);
+            entries = await loadWork(ref);
         } catch {
-            record = null;
-        }
-        if (!record) return;
-        if (!isFreshWork(record) || !Array.isArray(record.entries)) {
+            // Missing, expired, damaged or undecryptable: the files are gone.
+            await deleteWork(ref.id).catch(() => {});
             showWidgetNotice(RESTORE_FAILED);
             return;
         }
         workRestore = {
-            entries: record.entries.filter((entry) => typeof entry?.id === 'string' && Array.isArray(entry.files)),
+            entries,
             timer: setTimeout(() => {
                 // No tool on this page claimed the files; drop them from memory.
                 if (workRestore?.entries.length) showWidgetNotice(RESTORE_FAILED);
@@ -1045,7 +1277,15 @@
         const challenge = await pkceChallenge(verifier);
         // A previous, abandoned attempt must not leave its files behind.
         await discardPendingWork();
-        const work = await preserveWork(state);
+        const carried = carriedWork;
+        carriedWork = null;
+        let work = null;
+        if (carried && !providersWithWork().length && await touchWork(carried.id).catch(() => false)) {
+            work = { proceed: true, work: carried };
+        } else {
+            if (carried) await deleteWork(carried.id).catch(() => {});
+            work = await preserveWork();
+        }
         if (!work.proceed) return false;
         try {
             writeJsonStorage(PENDING_KEY, {
@@ -1055,11 +1295,12 @@
                 state,
                 verifier,
                 returnTo: safeReturnTo(returnTo),
-                preservedWork: work.preserved,
+                work: work.work,
                 createdAt: Date.now()
             });
         } catch (error) {
-            if (work.preserved) await deleteWork(state).catch(() => {});
+            if (work.work === carried && carried) void resumePreservedWork(carried);
+            else if (work.work) await deleteWork(work.work.id).catch(() => {});
             throw error;
         }
         const authorize = new URL('/login', config.identityOrigin);
@@ -1125,22 +1366,27 @@
         // callback can send the user back to where they started.
         const returnTo = pending ? safeReturnTo(pending.returnTo) : '/';
         const stateMatches = Boolean(pending) && sameText(pending.state, state);
-        const hasWork = Boolean(pending?.preservedWork);
-        // A failed callback never keeps preserved files: delete them before failing.
-        const failure = async (message) => {
-            if (hasWork) await deleteWork(pending.state).catch(() => {});
-            return new GenesisIdError(message, { returnTo, canRetry: Boolean(pending) });
+        const work = pendingWork(pending);
+        // Only this tab's own, fresh transaction gets its files back. A state
+        // mismatch or an expired transaction deletes them.
+        const ownsWork = stateMatches && isPendingFresh(pending);
+        const settleWork = async () => {
+            if (!work) return;
+            if (ownsWork) writeRestoreSignal(work);
+            else await deleteWork(work.id).catch(() => {});
         };
-        const restoreWorkOnReturn = () => {
-            if (hasWork) writeSessionValue(RESTORE_KEY, pending.state);
+        // After a failure the files go back to the page either way: "Back"
+        // restores them and "Try again" carries them into the new attempt.
+        const failure = async (message) => {
+            await settleWork();
+            return new GenesisIdError(message, { returnTo, canRetry: Boolean(pending) });
         };
 
         if (providerError !== null) {
             if (!stateMatches) throw await failure(INVALID_CALLBACK);
             writeSessionValue(NOTICE_KEY, providerError === 'access_denied' ? 'cancelled' : 'incomplete');
             // Cancelling sign-in should not cost the user their files.
-            if (isPendingFresh(pending)) restoreWorkOnReturn();
-            else if (hasWork) await deleteWork(pending.state).catch(() => {});
+            await settleWork();
             return returnTo;
         }
         if (
@@ -1175,7 +1421,7 @@
         } catch (error) {
             throw await failure(callbackFailureMessage(error));
         }
-        restoreWorkOnReturn();
+        await settleWork();
         return returnTo;
     }
 
@@ -1230,8 +1476,9 @@
     // transaction may remain; the next Connect overwrites it.
     global.addEventListener('pageshow', (event) => {
         if (!event.persisted) return;
-        // The files are still in this restored page; do not keep a stored copy.
-        void discardPendingWork();
+        // The files are still in this restored page; do not keep a stored copy
+        // of this page's attempt.
+        void discardPendingWork(currentPath());
         slots.forEach((slot) => {
             if (slot.isConnected && slot.querySelector('.genesis-id-connect')) renderDisconnected(slot);
         });
@@ -1254,9 +1501,13 @@
         useManagedIdToken
     });
 
-    consumeReturnSignals();
-    // Any load removes preserved files older than the pending lifetime.
-    void sweepExpiredWork().catch(() => {});
+    const resumingWork = consumeReturnSignals();
+    // Any Editor load removes encrypted entries older than the pending
+    // lifetime, after this page has claimed its own.
+    void Promise.resolve(resumingWork)
+        .catch(() => {})
+        .then(() => sweepExpiredWork())
+        .catch(() => {});
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', () => { void mountAll(); }, { once: true });
     } else {

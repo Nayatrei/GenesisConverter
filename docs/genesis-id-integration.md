@@ -111,7 +111,8 @@ transaction first and compares the state in constant time:
   code.
 - `error`, `error_description` and any other URL-supplied text are never
   rendered.
-- No pending transaction, or a mismatched state: the error page is shown.
+- No pending transaction, or a mismatched state: the error page is shown and
+  the stored session (if any) is left untouched.
 
 On the error page (invalid or expired code, failed exchange, mismatched
 state), the original return path is kept before the pending transaction is
@@ -119,7 +120,8 @@ cleared. **Back to Genesis Editor** returns there, and **Try again** replaces th
 spent callback URL with that page, which then starts a new connection (new
 state and verifier) through a one-shot, 60-second `sessionStorage` signal.
 Without a pending transaction the link falls back to `/` and Try again is
-hidden.
+hidden. If `/genesis-id.js` itself fails to load, the callback page still shows
+the error with **Back to Genesis Editor** pointing at `/`.
 
 ### Keeping the user's work across the round trip
 
@@ -128,37 +130,66 @@ small provider with the widget:
 
 ```js
 window.GenesisId.registerWorkProvider(id, {
-    hasWork(),        // synchronous: is anything loaded?
-    snapshot(),       // Promise<{ files: File[], data?: cloneable } | null>
+    hasWork(),            // synchronous: is anything loaded?
+    hasUnsavedChanges(),  // optional, synchronous: in-memory edits that are not kept
+    snapshot(),           // Promise<{ files: File[], data?: JSON-safe } | null>
     restore({ files, data })
 });
 ```
 
-Before leaving, every provider with work is snapshotted. If all of it can be
-kept within 50 MB, the original input files are stored in this origin's
-IndexedDB (`genesis-id-work`), keyed by the pending state. After a completed or
-cancelled sign-in, a one-shot `sessionStorage` key names that entry; the
-returning page reads and deletes it in one transaction and feeds the files
-back through the tool's normal input path. Back from the portal restores the
-same entry when the page reloads instead of coming from the back/forward
-cache. Tool settings are not restored.
+Before leaving, every provider with work is snapshotted. If WebCrypto is
+available and all of it fits within 50 MB, the original input files are
+encrypted and stored in this origin's IndexedDB (`genesis-id-work`):
 
-The entry is deleted on restore, on any callback error, when a newer Connect
-starts, when Back returns to the still-loaded page, and on any page load once it
-is older than the 10-minute pending lifetime. File content never goes to
-`localStorage`, `sessionStorage`, URLs, or another origin.
+- Connect generates a random AES-256-GCM key. Each file, and a manifest with
+  the file names, types and tool data, is encrypted with a fresh 96-bit IV and
+  bound to its entry and position. The entry is named by a random id, not the
+  OAuth state; only `schemaVersion`, `createdAt` and ciphertext are stored.
+- The key is kept only in this tab's `sessionStorage`: in the pending
+  transaction, then in the one-shot restore signal the callback writes for the
+  returning page. It never goes to IndexedDB, `localStorage`, URLs or another
+  origin.
+- Files are encrypted one at a time, so peak extra memory is the ciphertext so
+  far plus one plaintext copy, each at most 50 MB.
+
+After a completed or cancelled sign-in the returning page reads and deletes the
+entry in one transaction, decrypts it, and feeds the files back through the
+tool's normal input path. Back from the portal restores the same entry when the
+page reloads instead of coming from the back/forward cache. Tool settings are
+not restored.
+
+After a failed exchange (invalid or expired code, network or 5xx) with a
+matching, fresh transaction the entry is kept: **Back to Genesis Editor**
+restores the files, and **Try again** carries the same entry into the new
+attempt (its lifetime restarts). A mismatched or missing state, or an expired
+transaction, deletes it.
+
+The entry is also deleted on restore, when a newer Connect starts, and when Back
+returns to the still-loaded page that started the attempt. An entry left behind
+(the tab was closed, sign-in was abandoned, or the callback opened in another
+tab) is unreadable ciphertext without that tab's key, and is removed on the next
+Editor visit once it is older than the 10-minute pending lifetime. The sweep
+runs only in browsers that have stored work before (a `localStorage` marker),
+so it never creates the database. On a shared computer, a tab that the browser
+reopens with its `sessionStorage` (for example "Reopen closed tab") still has
+the key until the entry expires.
 
 | Route | What is kept |
 | --- | --- |
-| `/3d-obj`, `/logo` (image mode), `/raster`, `/annotate` | the shared source image (Annotate markup is not kept) |
-| `/pdf` | Combine / PDF-to-images documents, Images-to-PDF images, OCR and Compress inputs, and the active PDF task |
-| `/bulk` | the folder batch with its relative paths |
+| `/3d-obj`, `/logo` (image mode), `/raster`, `/annotate` | the shared source image, including one loaded from a URL (Annotate markup and Raster edits are not kept) |
+| `/pdf` | Combine / PDF-to-images documents, Images-to-PDF images, OCR and Compress inputs, and the active PDF task (page ranges, rotations and finishing are not kept) |
+| `/bulk` | the batch with its folder paths (files picked without folder paths keep the **Selected Folder** label) |
 
-When work cannot be kept (over 50 MB, IndexedDB unavailable, or a provider that
-cannot snapshot), an accessible dialog asks first: **Connecting Genesis ID
-reloads this page. Files you added will need to be added again.** with
-**Continue** / **Stay** (Stay has focus; Escape stays). Nothing loaded means no
-dialog.
+When work cannot be kept (over 50 MB, WebCrypto or IndexedDB unavailable, or a
+provider that cannot snapshot), an accessible dialog asks first: **Connecting
+Genesis ID reloads this page. Files you added will need to be added again.**
+with **Continue** / **Stay** (Stay has focus; Escape stays). When the files are
+kept but the page has edits that live only in memory (Annotate markup, Raster
+crop/rotation/adjustments, PDF page ranges, rotations, signature, stamp or page
+numbers), the same dialog says **Your files will be restored, but unsaved edits
+will be lost.**; Stay deletes the copy that was just stored. Nothing loaded
+means no dialog. Return notices (cancelled, restore failed) are shown once and
+cleared on the next re-render.
 
 ### Account card refresh
 
@@ -177,10 +208,13 @@ While rechecking, the card shows a neutral loading message instead of a stale
 paid benefit or balance.
 
 Only definitive failures remove the local connection: 401/403 from the account
-endpoints, a suspended or mismatched-UID account, an invalid balance
-projection, a missing refresh token, or securetoken rejecting the refresh token
-(HTTP 400/401/403, for example `INVALID_REFRESH_TOKEN`, `TOKEN_EXPIRED`,
-`USER_DISABLED`). Network errors, the 15-second request timeout, and 5xx
+endpoints, a well-formed account response with a suspended or mismatched-UID
+account or an invalid balance projection, a missing refresh token, or one of
+Firebase's documented credential errors from securetoken (`TOKEN_EXPIRED`,
+`USER_DISABLED`, `USER_NOT_FOUND`, `INVALID_REFRESH_TOKEN`,
+`MISSING_REFRESH_TOKEN`). Other securetoken errors (`INVALID_GRANT_TYPE`,
+`PROJECT_NUMBER_MISMATCH`, API key or payload errors), a 200 whose body cannot
+be read or is not JSON, network errors, the 15-second request timeout, and 5xx
 responses keep the connection, show **Couldn't refresh account details.
 Retrying…** instead of any tier or balance, and retry after 2 s, 4 s, 8 s and so
 on, capped at the 60-second polling interval (hidden tabs wait for the resume

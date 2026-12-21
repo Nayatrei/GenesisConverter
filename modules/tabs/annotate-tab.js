@@ -831,6 +831,8 @@ export function createAnnotateTabController({
 
     return {
         bindEvents,
+        // Markup lives only in memory; Genesis ID asks before a reload drops it.
+        hasEdits: () => editor.objects.length > 0,
         onSourceImageLoaded,
         onTabActivated,
         setTool,

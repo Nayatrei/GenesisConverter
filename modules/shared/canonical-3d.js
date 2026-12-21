@@ -1,4 +1,4 @@
-import { BED_PRESETS, OBJ_DEFAULT_ROTATION } from '../config.js?v=r-387c64977f0258f8';
+import { BED_PRESETS, OBJ_DEFAULT_ROTATION } from '../config.js?v=r-9991d9de2d94163a';
 
 export function getCanonicalRawExtrudeTranslation(plan, {
     offsetX = 0,
