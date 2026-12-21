@@ -1,4 +1,4 @@
-import { buildTracedataSubset, createMergedTracedata, layerHasPaths } from './trace-utils.js?v=r-9d9ea456d3cb5c02';
+import { buildTracedataSubset, createMergedTracedata, layerHasPaths } from './trace-utils.js?v=r-baeebed74cd3f7a4';
 
 /**
  * Creates a palette display and merge-rule manager for a tab.

@@ -51,7 +51,7 @@ export function isHeicFile(file) {
  */
 async function getLibheif() {
     if (!libheifPromise) {
-        libheifPromise = import('../../vendor/heic/libheif-bundle.mjs?v=r-9d9ea456d3cb5c02')
+        libheifPromise = import('../../vendor/heic/libheif-bundle.mjs?v=r-baeebed74cd3f7a4')
             .then((module) => (module.default || module)())
             .catch((error) => {
                 libheifPromise = null;

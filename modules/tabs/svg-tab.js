@@ -1,7 +1,7 @@
-import { SLIDER_TOOLTIPS } from '../config.js?v=r-9d9ea456d3cb5c02';
-import { createObjPreview } from '../preview3d.js?v=r-9d9ea456d3cb5c02';
-import { createObjExporter } from '../export3d.js?v=r-9d9ea456d3cb5c02';
-import { hasTransparentPixels, markTransparentPixels, stripTransparentPalette } from '../shared/image-utils.js?v=r-9d9ea456d3cb5c02';
+import { SLIDER_TOOLTIPS } from '../config.js?v=r-baeebed74cd3f7a4';
+import { createObjPreview } from '../preview3d.js?v=r-baeebed74cd3f7a4';
+import { createObjExporter } from '../export3d.js?v=r-baeebed74cd3f7a4';
+import { hasTransparentPixels, markTransparentPixels, stripTransparentPalette } from '../shared/image-utils.js?v=r-baeebed74cd3f7a4';
 import {
     debounce,
     layerHasPaths,
@@ -9,31 +9,31 @@ import {
     buildTracedataSubset,
     createMergedTracedata,
     assess3DPrintQuality
-} from '../shared/trace-utils.js?v=r-9d9ea456d3cb5c02';
-import { buildWeldedSilhouetteSvgString } from '../shared/silhouette-builder.js?v=r-9d9ea456d3cb5c02';
-import { saveInitialSliderValues, updateAllSliderDisplays, resetSlidersToInitial } from '../shared/slider-manager.js?v=r-9d9ea456d3cb5c02';
-import { createZoomPanController } from '../shared/zoom-pan.js?v=r-9d9ea456d3cb5c02';
-import { svgToPng } from '../shared/svg-renderer.js?v=r-9d9ea456d3cb5c02';
-import { createPaletteManager } from '../shared/palette-manager.js?v=r-9d9ea456d3cb5c02';
-import { formatObjScalePercent } from '../obj-scale.js?v=r-9d9ea456d3cb5c02';
-import { createAutoWorkingImageFromSource } from '../raster-utils.js?v=r-9d9ea456d3cb5c02';
-import { canAttemptBambuLaunch } from '../bambu-bridge.js?v=r-9d9ea456d3cb5c02';
+} from '../shared/trace-utils.js?v=r-baeebed74cd3f7a4';
+import { buildWeldedSilhouetteSvgString } from '../shared/silhouette-builder.js?v=r-baeebed74cd3f7a4';
+import { saveInitialSliderValues, updateAllSliderDisplays, resetSlidersToInitial } from '../shared/slider-manager.js?v=r-baeebed74cd3f7a4';
+import { createZoomPanController } from '../shared/zoom-pan.js?v=r-baeebed74cd3f7a4';
+import { svgToPng } from '../shared/svg-renderer.js?v=r-baeebed74cd3f7a4';
+import { createPaletteManager } from '../shared/palette-manager.js?v=r-baeebed74cd3f7a4';
+import { formatObjScalePercent } from '../obj-scale.js?v=r-baeebed74cd3f7a4';
+import { createAutoWorkingImageFromSource } from '../raster-utils.js?v=r-baeebed74cd3f7a4';
+import { canAttemptBambuLaunch } from '../bambu-bridge.js?v=r-baeebed74cd3f7a4';
 import {
     buildTraceOptions,
     cycleTracePreset,
     estimateMeaningfulColorCount,
     getColorCountNoticeMessage,
     readTraceControls
-} from '../shared/trace-controls.js?v=r-9d9ea456d3cb5c02';
-import { setMakerWorkflow, updateMakerPreflight } from '../shared/maker-workflow.js?v=r-9d9ea456d3cb5c02';
+} from '../shared/trace-controls.js?v=r-baeebed74cd3f7a4';
+import { setMakerWorkflow, updateMakerPreflight } from '../shared/maker-workflow.js?v=r-baeebed74cd3f7a4';
 import {
     applyAmsPrintStylePreset,
     renderAmsPrintStyleChange,
     syncAmsPrintStyleControls,
     toggleFaceDownPrintStyle
-} from '../shared/ams-print-style.js?v=r-9d9ea456d3cb5c02';
-import { yieldToBrowser } from '../shared/bambu-send-progress.js?v=r-9d9ea456d3cb5c02';
-import { syncShared3dControls } from '../shared/ui-syncer.js?v=r-9d9ea456d3cb5c02';
+} from '../shared/ams-print-style.js?v=r-baeebed74cd3f7a4';
+import { yieldToBrowser } from '../shared/bambu-send-progress.js?v=r-baeebed74cd3f7a4';
+import { syncShared3dControls } from '../shared/ui-syncer.js?v=r-baeebed74cd3f7a4';
 
 export function createSvgTabController({
     state,

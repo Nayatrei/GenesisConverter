@@ -1,21 +1,21 @@
-import { OBJ_ZOOM_MIN, OBJ_ZOOM_MAX, BED_PRESETS } from './config.js?v=r-9d9ea456d3cb5c02';
+import { OBJ_ZOOM_MIN, OBJ_ZOOM_MAX, BED_PRESETS } from './config.js?v=r-baeebed74cd3f7a4';
 import {
     fitObjScalePlanToGeometryBounds,
     formatObjScalePercent
-} from './obj-scale.js?v=r-9d9ea456d3cb5c02';
+} from './obj-scale.js?v=r-baeebed74cd3f7a4';
 import {
     buildObjGeometryBundle,
     buildObjModelPlan,
     retargetObjModelPlanPrintStyle,
     updateObjModelPlanLayerHeights
-} from './obj-model-plan.js?v=r-9d9ea456d3cb5c02';
-import { resolveMergedLayerGroups } from './shared/trace-utils.js?v=r-9d9ea456d3cb5c02';
-import { getGeometryBundleBounds } from './shared/print-validation.js?v=r-9d9ea456d3cb5c02';
-import { updateMagnetPocketStatus } from './shared/magnet-pocket-controls.js?v=r-9d9ea456d3cb5c02';
+} from './obj-model-plan.js?v=r-baeebed74cd3f7a4';
+import { resolveMergedLayerGroups } from './shared/trace-utils.js?v=r-baeebed74cd3f7a4';
+import { getGeometryBundleBounds } from './shared/print-validation.js?v=r-baeebed74cd3f7a4';
+import { updateMagnetPocketStatus } from './shared/magnet-pocket-controls.js?v=r-baeebed74cd3f7a4';
 import {
     createObjGeometrySnapshot,
     objGeometrySnapshotsMatch
-} from './shared/obj-geometry-snapshot.js?v=r-9d9ea456d3cb5c02';
+} from './shared/obj-geometry-snapshot.js?v=r-baeebed74cd3f7a4';
 
 const BED_CONTACT_EPSILON = 0.005;
 const BED_FIT_TOLERANCE_MM = 0.05;

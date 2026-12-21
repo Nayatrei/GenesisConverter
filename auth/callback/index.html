@@ -9,17 +9,21 @@
     <meta name="genesis-id-app-id" content="genesis-editor">
     <meta name="genesis-id-callback-path" content="/auth/callback/">
     <title>Connecting Genesis ID — Genesis Editor</title>
-    <link rel="stylesheet" href="/genesis-id.css?v=r-9d9ea456d3cb5c02">
+    <link rel="stylesheet" href="/genesis-id.css?v=r-baeebed74cd3f7a4">
     <style>
         :root { color-scheme: light; font-family: Inter, system-ui, sans-serif; }
         body { min-height: 100vh; margin: 0; display: grid; place-items: center; color: #24202d; background: #f3f0fa; }
         main { width: min(28rem, calc(100% - 2rem)); padding: 2rem; border: 1px solid #e2daef; border-radius: 1.5rem; background: #fff; box-shadow: 0 1.25rem 4rem rgba(47, 36, 67, 0.14); text-align: center; }
         h1 { margin: 0; font-size: 1.35rem; }
         p { margin: 0.75rem 0 0; color: #666170; line-height: 1.55; }
-        a { display: none; margin-top: 1.2rem; color: #6d28d9; font-weight: 700; }
-        main[data-state="error"] a { display: inline-block; }
+        .callback-actions { display: none; margin-top: 1.2rem; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: center; }
+        main[data-state="error"] .callback-actions { display: flex; }
+        .callback-actions a { color: #6d28d9; font-weight: 700; }
+        .callback-actions button { min-height: 2.75rem; padding: 0.6rem 1.1rem; border: 1px solid #6d28d9; border-radius: 999px; color: #fff; background: #6d28d9; font: inherit; font-weight: 700; cursor: pointer; }
+        .callback-actions button[hidden] { display: none; }
+        .callback-actions :is(a, button):focus-visible { outline: 3px solid rgba(124, 58, 237, 0.4); outline-offset: 2px; }
     </style>
-    <link rel="stylesheet" href="/stage-theme.css?v=r-9d9ea456d3cb5c02">
+    <link rel="stylesheet" href="/stage-theme.css?v=r-baeebed74cd3f7a4">
     <!-- BRAND-ICONS:start -->
     <link rel="icon" type="image/x-icon" href="/favicon.ico?v=brand-d405d5cd5fd11553">
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=brand-d405d5cd5fd11553">
@@ -32,21 +36,33 @@
     <main id="callback-status" aria-live="polite">
         <h1>Connecting Genesis ID</h1>
         <p>Verifying the one-time connection code.</p>
-        <a href="/">Back to Genesis Editor</a>
+        <div class="callback-actions">
+            <button type="button" data-callback-retry hidden>Try again</button>
+            <a href="/" data-callback-back>Back to Genesis Editor</a>
+        </div>
     </main>
-    <script src="/genesis-id.js?v=r-9d9ea456d3cb5c02"></script>
+    <script src="/genesis-id.js?v=r-baeebed74cd3f7a4"></script>
     <script>
         (async () => {
             const status = document.getElementById('callback-status');
+            const genesisId = window.GenesisId;
             try {
-                const returnTo = await window.GenesisId.completeCallback();
-                window.location.replace(returnTo);
+                const returnTo = await genesisId.completeCallback();
+                window.location.replace(genesisId.safeReturnTo(returnTo));
             } catch (error) {
+                // Only fixed Editor copy is shown; nothing from the callback URL.
+                const returnTo = genesisId.safeReturnTo(error?.returnTo || '/');
                 status.dataset.state = 'error';
                 status.querySelector('h1').textContent = 'Could not connect Genesis ID';
                 status.querySelector('p').textContent = error instanceof Error
                     ? error.message
                     : 'The connection request expired. Please try again.';
+                status.querySelector('[data-callback-back]').setAttribute('href', returnTo);
+                const retry = status.querySelector('[data-callback-retry]');
+                if (error?.canRetry) {
+                    retry.hidden = false;
+                    retry.addEventListener('click', () => genesisId.retryConnection(returnTo), { once: true });
+                }
             }
         })();
     </script>

@@ -7,6 +7,16 @@
     // chooser. localStorage (not sessionStorage) so a new tab honors it too; the
     // value is a bare marker, never account data or a credential.
     const SELECT_ACCOUNT_KEY = 'genesis:id:select-account:v1';
+    // One-shot, same-tab signals from the callback page to the page it returns
+    // to. They never carry a token or any text taken from the callback URL.
+    const NOTICE_KEY = 'genesis:id:notice:v1';
+    const RETRY_KEY = 'genesis:id:retry:v1';
+    const RETRY_SIGNAL_TTL_MS = 60 * 1000;
+    const NOTICES = Object.freeze({
+        cancelled: 'Sign-in was cancelled.',
+        incomplete: 'Genesis ID sign-in did not complete.'
+    });
+    const INVALID_CALLBACK = 'Genesis ID callback is invalid or expired. Please start again.';
     const PENDING_TTL_MS = 10 * 60 * 1000;
     const TOKEN_REFRESH_SKEW_MS = 60 * 1000;
     const ACCOUNT_REFRESH_MS = 60 * 1000;
@@ -27,16 +37,21 @@
     let accountTimer = null;
     let resumeTimer = null;
     let transientFailures = 0;
+    let widgetNotice = '';
+    let retryRequested = false;
 
     // `auth: true` marks a definitive failure: the stored session can never
     // succeed again and must be removed. Everything else is treated as transient.
     class GenesisIdError extends Error {
-        constructor(message, { auth = false, status = 0, code = '' } = {}) {
+        constructor(message, { auth = false, status = 0, code = '', returnTo = '/', canRetry = false } = {}) {
             super(message);
             this.name = 'GenesisIdError';
             this.auth = auth;
             this.status = status;
             this.code = code;
+            // Callback failures only: where the error page sends the user back.
+            this.returnTo = returnTo;
+            this.canRetry = canRetry;
         }
     }
 
@@ -146,6 +161,33 @@
 
     function writeJsonStorage(key, value) {
         global.sessionStorage.setItem(key, JSON.stringify(value));
+    }
+
+    function writeSessionValue(key, value) {
+        try {
+            global.sessionStorage.setItem(key, value);
+        } catch {
+            // Signals are best effort; navigation still works without them.
+        }
+    }
+
+    function takeSessionValue(key) {
+        try {
+            const value = global.sessionStorage.getItem(key);
+            global.sessionStorage.removeItem(key);
+            return value;
+        } catch {
+            return null;
+        }
+    }
+
+    function isCallbackDocument() {
+        try {
+            const callbackPath = new URL(getConfig().callbackUri).pathname.replace(/\/+$/u, '');
+            return global.location.pathname.replace(/\/+$/u, '') === callbackPath;
+        } catch {
+            return false;
+        }
     }
 
     function clearSession() {
@@ -390,7 +432,11 @@
         });
     }
 
+    // Without an explicit message the widget shows the one-shot return notice
+    // (for example a cancelled sign-in) in a neutral tone.
     function renderDisconnected(slot, message = '') {
+        const neutral = !message && Boolean(widgetNotice);
+        const text = message || widgetNotice;
         slot.replaceChildren();
         const shell = document.createElement('div');
         shell.className = 'genesis-id-widget is-disconnected';
@@ -400,16 +446,18 @@
         button.textContent = 'Connect Genesis ID';
         button.addEventListener('click', () => {
             button.disabled = true;
+            widgetNotice = '';
             void beginConnection().catch((error) => {
                 button.disabled = false;
                 renderDisconnected(slot, error instanceof Error ? error.message : 'Could not start the Genesis ID connection.');
             });
         });
         shell.append(button);
-        if (message) {
+        if (text) {
             const status = document.createElement('small');
-            status.className = 'genesis-id-message';
-            status.textContent = message;
+            status.className = neutral ? 'genesis-id-message is-neutral' : 'genesis-id-message';
+            status.setAttribute('role', 'status');
+            status.textContent = text;
             shell.append(status);
         }
         slot.append(shell);
@@ -566,7 +614,53 @@
         found.forEach((slot) => slots.add(slot));
         // Callback-only documents own an authentication transition, not an account widget.
         if (!slots.size) return;
+        if (retryRequested) {
+            retryRequested = false;
+            if (!readJsonStorage(SESSION_KEY)) {
+                slots.forEach((slot) => renderDisconnected(slot));
+                slots.forEach((slot) => {
+                    const button = slot.querySelector('.genesis-id-connect');
+                    if (button) button.disabled = true;
+                });
+                try {
+                    // Navigating before the load event can replace this history
+                    // entry; wait so Back from the portal returns here.
+                    await documentLoaded();
+                    await beginConnection();
+                    return;
+                } catch (error) {
+                    slots.forEach((slot) => renderDisconnected(
+                        slot,
+                        error instanceof Error ? error.message : 'Could not start the Genesis ID connection.'
+                    ));
+                    return;
+                }
+            }
+        }
         await refreshAccount();
+    }
+
+    function documentLoaded() {
+        if (document.readyState === 'complete') return Promise.resolve();
+        return new Promise((resolve) => global.addEventListener('load', () => resolve(), { once: true }));
+    }
+
+    // "Try again" on the callback error page: return to the original Editor page,
+    // which then starts a fresh connection (new state and verifier) by itself.
+    // The spent callback URL is replaced so Back never re-runs it.
+    function retryConnection(returnTo = '/') {
+        writeSessionValue(RETRY_KEY, String(Date.now()));
+        global.location.replace(safeReturnTo(returnTo));
+    }
+
+    function consumeReturnSignals() {
+        if (isCallbackDocument()) return;
+        const notice = takeSessionValue(NOTICE_KEY);
+        widgetNotice = Object.hasOwn(NOTICES, notice || '') ? NOTICES[notice] : '';
+        const retryAt = Number(takeSessionValue(RETRY_KEY));
+        retryRequested = Number.isFinite(retryAt)
+            && retryAt <= Date.now() + 5000
+            && Date.now() - retryAt <= RETRY_SIGNAL_TTL_MS;
     }
 
     function requestAccountChooser() {
@@ -612,53 +706,97 @@
         global.location.assign(authorize.toString());
     }
 
+    function sameText(left, right) {
+        if (typeof left !== 'string' || typeof right !== 'string' || left.length !== right.length) return false;
+        let difference = 0;
+        for (let index = 0; index < left.length; index += 1) {
+            difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
+        }
+        return difference === 0;
+    }
+
+    function pendingForThisApp(pending, config) {
+        return Boolean(pending)
+            && pending.schemaVersion === 1
+            && pending.appId === config.appId
+            && pending.callbackUri === config.callbackUri
+            && typeof pending.state === 'string'
+            && pending.state.length > 0;
+    }
+
+    function isPendingFresh(pending) {
+        return Number.isFinite(pending.createdAt)
+            && pending.createdAt <= Date.now() + 5000
+            && Date.now() - pending.createdAt <= PENDING_TTL_MS;
+    }
+
+    function callbackFailureMessage(error) {
+        // Our own validation and gateway errors carry fixed copy. Browser fetch
+        // failures (TypeError) get a generic message instead of engine text.
+        if (error instanceof Error && !(error instanceof TypeError) && error.message) return error.message;
+        return 'Genesis ID could not be reached. Please try again.';
+    }
+
     async function completeCallback() {
         const snapshot = sessionSnapshot();
         const config = getConfig();
         const query = new URLSearchParams(global.location.search);
         const code = query.get('code') || '';
         const state = query.get('state') || '';
-        const pending = readJsonStorage(PENDING_KEY);
+        // Only the presence of `error` and the fixed value access_denied are used.
+        // `error`, `error_description` and any other URL text are never rendered.
+        const providerError = query.get('error');
+        const stored = readJsonStorage(PENDING_KEY);
         try {
             global.sessionStorage.removeItem(PENDING_KEY);
         } catch {
             // Validation below will fail safely if storage is unavailable.
         }
+        const pending = pendingForThisApp(stored, config) ? stored : null;
+        // Keep the original page before the transaction is gone, so even a failed
+        // callback can send the user back to where they started.
+        const returnTo = pending ? safeReturnTo(pending.returnTo) : '/';
+        const stateMatches = Boolean(pending) && sameText(pending.state, state);
+        const failure = (message) => new GenesisIdError(message, { returnTo, canRetry: Boolean(pending) });
+
+        if (providerError !== null) {
+            if (!stateMatches) throw failure(INVALID_CALLBACK);
+            writeSessionValue(NOTICE_KEY, providerError === 'access_denied' ? 'cancelled' : 'incomplete');
+            return returnTo;
+        }
         if (
-            !pending
-            || pending.schemaVersion !== 1
-            || pending.appId !== config.appId
-            || pending.callbackUri !== config.callbackUri
-            || pending.state !== state
+            !stateMatches
             || typeof pending.verifier !== 'string'
             || pending.verifier.length < 43
             || pending.verifier.length > 128
-            || !Number.isFinite(pending.createdAt)
-            || pending.createdAt > Date.now() + 5000
-            || Date.now() - pending.createdAt > PENDING_TTL_MS
+            || !isPendingFresh(pending)
             || !/^[A-Za-z0-9_-]{40,100}$/.test(code)
-        ) throw new Error('Genesis ID callback is invalid or expired. Please start again.');
+        ) throw failure(INVALID_CALLBACK);
 
-        const response = await fetch(`${config.identityOrigin}/api/v1/auth/sso/exchange`, {
-            method: 'POST',
-            cache: 'no-store',
-            credentials: 'omit',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                appId: config.appId,
-                redirectUri: config.callbackUri,
-                code,
-                codeVerifier: pending.verifier,
-                state
-            })
-        });
-        const grant = await readResponseJson(response, 'Genesis ID sign-in code is invalid or expired.');
-        if (grant?.appId !== config.appId || !grant?.firebaseCustomToken) {
-            throw new Error('Genesis ID returned an invalid application token.');
+        try {
+            const response = await fetch(`${config.identityOrigin}/api/v1/auth/sso/exchange`, {
+                method: 'POST',
+                cache: 'no-store',
+                credentials: 'omit',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    appId: config.appId,
+                    redirectUri: config.callbackUri,
+                    code,
+                    codeVerifier: pending.verifier,
+                    state
+                })
+            });
+            const grant = await readResponseJson(response, 'Genesis ID sign-in code is invalid or expired.');
+            if (grant?.appId !== config.appId || !grant?.firebaseCustomToken) {
+                throw new Error('Genesis ID returned an invalid application token.');
+            }
+            const session = await exchangeFirebaseCustomToken(grant.firebaseCustomToken);
+            storeCurrentSession(snapshot, session);
+        } catch (error) {
+            throw failure(callbackFailureMessage(error));
         }
-        const session = await exchangeFirebaseCustomToken(grant.firebaseCustomToken);
-        storeCurrentSession(snapshot, session);
-        return safeReturnTo(pending.returnTo);
+        return returnTo;
     }
 
     async function useManagedIdToken(idToken) {
@@ -728,10 +866,12 @@
             return mountAll();
         },
         mountAll,
+        retryConnection,
         safeReturnTo,
         useManagedIdToken
     });
 
+    consumeReturnSignals();
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', () => { void mountAll(); }, { once: true });
     } else {

@@ -1,9 +1,9 @@
-import { createAnnotateTabController } from './modules/tabs/annotate-tab.js?v=r-9d9ea456d3cb5c02';
-import { createBulkTabController } from './modules/tabs/bulk-tab.js?v=r-9d9ea456d3cb5c02';
-import { createRasterTabController } from './modules/tabs/raster-tab.js?v=r-9d9ea456d3cb5c02';
-import { createSvgTabController } from './modules/tabs/svg-tab.js?v=r-9d9ea456d3cb5c02';
-import { createLogoTabController } from './modules/tabs/logo-tab.js?v=r-9d9ea456d3cb5c02';
-import { createPdfTabController } from './modules/tabs/pdf-tab.js?v=r-9d9ea456d3cb5c02';
+import { createAnnotateTabController } from './modules/tabs/annotate-tab.js?v=r-baeebed74cd3f7a4';
+import { createBulkTabController } from './modules/tabs/bulk-tab.js?v=r-baeebed74cd3f7a4';
+import { createRasterTabController } from './modules/tabs/raster-tab.js?v=r-baeebed74cd3f7a4';
+import { createSvgTabController } from './modules/tabs/svg-tab.js?v=r-baeebed74cd3f7a4';
+import { createLogoTabController } from './modules/tabs/logo-tab.js?v=r-baeebed74cd3f7a4';
+import { createPdfTabController } from './modules/tabs/pdf-tab.js?v=r-baeebed74cd3f7a4';
 import {
     getDataUrlSize,
     getFileStem,
@@ -11,17 +11,17 @@ import {
     IMPORTABLE_IMAGE_PROMPT,
     isImportableImageFile,
     normalizeImageBlob
-} from './modules/raster-utils.js?v=r-9d9ea456d3cb5c02';
+} from './modules/raster-utils.js?v=r-baeebed74cd3f7a4';
 // Only the classifier is imported eagerly — it is a few string checks. The
 // ~1.4 MB libheif WebAssembly build behind decodeHeicToBlob stays unloaded
 // until the HEIC branch below actually asks for it.
-import { isHeicFile } from './modules/shared/heic.js?v=r-9d9ea456d3cb5c02';
-import { createElements } from './modules/app-elements.js?v=r-9d9ea456d3cb5c02';
-import { createState } from './modules/app-state.js?v=r-9d9ea456d3cb5c02';
-import { applyTabCase } from './modules/tab-cases.js?v=r-9d9ea456d3cb5c02';
-import { bindMagnetPocketControls } from './modules/shared/magnet-pocket-controls.js?v=r-9d9ea456d3cb5c02';
-import { createSourceDisclosure, mountStageLayout } from './modules/stage-layout.js?v=r-9d9ea456d3cb5c02';
-import { mountMakerStudios } from './modules/maker-studio-layout.js?v=r-9d9ea456d3cb5c02';
+import { isHeicFile } from './modules/shared/heic.js?v=r-baeebed74cd3f7a4';
+import { createElements } from './modules/app-elements.js?v=r-baeebed74cd3f7a4';
+import { createState } from './modules/app-state.js?v=r-baeebed74cd3f7a4';
+import { applyTabCase } from './modules/tab-cases.js?v=r-baeebed74cd3f7a4';
+import { bindMagnetPocketControls } from './modules/shared/magnet-pocket-controls.js?v=r-baeebed74cd3f7a4';
+import { createSourceDisclosure, mountStageLayout } from './modules/stage-layout.js?v=r-baeebed74cd3f7a4';
+import { mountMakerStudios } from './modules/maker-studio-layout.js?v=r-baeebed74cd3f7a4';
 
 async function loadTabPartials() {
     const appVersion = window.__GENESIS_APP_VERSION__
@@ -464,7 +464,7 @@ async function initializeApplication() {
     // is never downloaded by visitors who only import PNG/JPG.
     async function convertHeicForImport(file, updateImportProgress, progress = 0.08) {
         updateImportProgress(progress, `Converting ${file.name || 'image'} from HEIC`);
-        const { decodeHeicToBlob } = await import('./modules/shared/heic.js?v=r-9d9ea456d3cb5c02');
+        const { decodeHeicToBlob } = await import('./modules/shared/heic.js?v=r-baeebed74cd3f7a4');
         const pngBlob = await decodeHeicToBlob(file, 'image/png');
         const pngName = `${getFileStem(file.name || 'image')}.png`;
         return new File([pngBlob], pngName, { type: 'image/png' });

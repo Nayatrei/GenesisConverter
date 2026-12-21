@@ -457,3 +457,136 @@ test('returning from the ID portal through history re-enables Connect', async ({
     await page.goBack();
     await expect(page.getByRole('button', { name: 'Connect Genesis ID' })).toBeEnabled();
 });
+
+async function seedPending(page, { state = 's'.repeat(43), returnTo = '/', createdAt = null } = {}) {
+    await page.evaluate(({ state, returnTo, createdAt }) => {
+        sessionStorage.setItem('genesis:id:pending:v1', JSON.stringify({
+            schemaVersion: 1,
+            appId: 'genesis-editor',
+            callbackUri: `${location.origin}/auth/callback/`,
+            state,
+            verifier: 'v'.repeat(86),
+            returnTo,
+            createdAt: createdAt ?? Date.now()
+        }));
+    }, { state, returnTo, createdAt });
+}
+
+for (const [errorCode, notice] of [
+    ['access_denied', 'Sign-in was cancelled.'],
+    ['server_error', 'Genesis ID sign-in did not complete.']
+]) {
+    test(`callback error=${errorCode} with the pending state returns to the original page`, async ({ page }) => {
+        let exchangeRequests = 0;
+        await page.route(`${identityOrigin}/api/v1/auth/sso/exchange`, (route) => {
+            exchangeRequests += 1;
+            return route.abort();
+        });
+        const state = 'a'.repeat(43);
+        await page.goto('/');
+        await seedPending(page, { state, returnTo: '/pdf?qa=1#x' });
+        const injected = encodeURIComponent('<b>INJECTED-DESCRIPTION</b>');
+        await page.goto(`/auth/callback/?error=${errorCode}&state=${state}&error_description=${injected}`);
+        await page.waitForURL((url) => url.pathname === '/pdf' && url.search === '?qa=1' && url.hash === '#x');
+
+        const message = page.locator('.genesis-id-message');
+        await expect(message).toHaveText(notice);
+        await expect(message).toHaveAttribute('role', 'status');
+        await expect(message).toHaveClass(/is-neutral/);
+        await expect(page.getByRole('button', { name: 'Connect Genesis ID' })).toBeEnabled();
+        await expect(page.locator('body')).not.toContainText('INJECTED-DESCRIPTION');
+        await expect(page.locator('body')).not.toContainText(errorCode);
+        expect(exchangeRequests).toBe(0);
+        expect(await page.evaluate(() => [
+            sessionStorage.getItem('genesis:id:pending:v1'),
+            sessionStorage.getItem('genesis:id:notice:v1'),
+            sessionStorage.getItem('genesis:id:session:v1')
+        ])).toEqual([null, null, null]);
+
+        // The notice is one-shot.
+        await page.reload();
+        await expect(page.getByRole('button', { name: 'Connect Genesis ID' })).toBeVisible();
+        await expect(page.locator('.genesis-id-message')).toHaveCount(0);
+    });
+}
+
+test('callback error with a mismatched or missing state shows the error page', async ({ page }) => {
+    await page.goto('/');
+    await seedPending(page, { state: 'b'.repeat(43), returnTo: '/raster' });
+    await page.goto(`/auth/callback/?error=access_denied&state=${'c'.repeat(43)}&error_description=INJECTED-TEXT`);
+    await expect(page.getByRole('heading', { name: 'Could not connect Genesis ID' })).toBeVisible();
+    await expect(page.locator('#callback-status')).toContainText('Genesis ID callback is invalid or expired. Please start again.');
+    await expect(page.locator('body')).not.toContainText('INJECTED-TEXT');
+    await expect(page.locator('body')).not.toContainText('access_denied');
+    expect(new URL(page.url()).pathname).toBe('/auth/callback/');
+    expect(await page.evaluate(() => sessionStorage.getItem('genesis:id:notice:v1'))).toBeNull();
+
+    await page.goto(`/auth/callback/?error=access_denied&state=${'c'.repeat(43)}`);
+    await expect(page.getByRole('heading', { name: 'Could not connect Genesis ID' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Back to Genesis Editor' })).toHaveAttribute('href', '/');
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeHidden();
+});
+
+test('callback cancellation never follows an unsafe stored return path', async ({ page }) => {
+    const state = 'd'.repeat(43);
+    await page.goto('/');
+    await seedPending(page, { state, returnTo: '/.//evil.com' });
+    await page.goto(`/auth/callback/?error=access_denied&state=${state}`);
+    await page.waitForURL((url) => url.pathname === '/');
+    expect(new URL(page.url()).origin).toBe(appOrigin);
+    await expect(page.locator('.genesis-id-message')).toHaveText('Sign-in was cancelled.');
+});
+
+test('an expired callback offers a way back to the original page and a fresh retry', async ({ page }) => {
+    let exchangeRequests = 0;
+    await page.route(`${identityOrigin}/api/v1/auth/sso/exchange`, (route) => {
+        exchangeRequests += 1;
+        return route.abort();
+    });
+    await page.route(`${identityOrigin}/login**`, (route) => route.fulfill({
+        contentType: 'text/html',
+        body: '<!doctype html><title>Genesis ID test authorization</title>'
+    }));
+    const state = 'e'.repeat(43);
+    await page.goto('/');
+    await seedPending(page, { state, returnTo: '/raster?qa=1', createdAt: Date.now() - 11 * 60 * 1000 });
+    await page.goto(`/auth/callback/?code=${'c'.repeat(43)}&state=${state}`);
+    await expect(page.getByRole('heading', { name: 'Could not connect Genesis ID' })).toBeVisible();
+    expect(exchangeRequests).toBe(0);
+    await expect(page.getByRole('link', { name: 'Back to Genesis Editor' })).toHaveAttribute('href', '/raster?qa=1');
+    expect(await page.evaluate(() => sessionStorage.getItem('genesis:id:pending:v1'))).toBeNull();
+
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await page.waitForURL((url) => url.origin === identityOrigin);
+    const authorizeUrl = new URL(page.url());
+    expect(authorizeUrl.pathname).toBe('/login');
+    const newState = authorizeUrl.searchParams.get('state');
+    expect(newState).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(newState).not.toBe(state);
+
+    await page.goBack();
+    await page.waitForURL((url) => url.pathname === '/raster');
+    const pending = await page.evaluate(() => JSON.parse(sessionStorage.getItem('genesis:id:pending:v1')));
+    expect(pending.returnTo).toBe('/raster?qa=1');
+    expect(pending.state).toBe(newState);
+    // The retry signal is one-shot: returning does not start another connection.
+    expect(await page.evaluate(() => sessionStorage.getItem('genesis:id:retry:v1'))).toBeNull();
+    await expect(page.getByRole('button', { name: 'Connect Genesis ID' })).toBeEnabled();
+});
+
+test('a failed code exchange keeps the original page for the error link', async ({ page }) => {
+    await page.route(`${identityOrigin}/api/v1/auth/sso/exchange`, (route) => route.fulfill({
+        status: 400,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: { message: 'INJECTED-GATEWAY-TEXT' } })
+    }));
+    const state = 'f'.repeat(43);
+    await page.goto('/');
+    await seedPending(page, { state, returnTo: '/annotate' });
+    await page.goto(`/auth/callback/?code=${'c'.repeat(43)}&state=${state}`);
+    await expect(page.locator('#callback-status')).toContainText('Genesis ID sign-in code is invalid or expired.');
+    await expect(page.locator('body')).not.toContainText('INJECTED-GATEWAY-TEXT');
+    await expect(page.getByRole('link', { name: 'Back to Genesis Editor' })).toHaveAttribute('href', '/annotate');
+    await page.getByRole('link', { name: 'Back to Genesis Editor' }).click();
+    await page.waitForURL((url) => url.pathname === '/annotate');
+});
