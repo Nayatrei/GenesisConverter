@@ -147,48 +147,83 @@ encrypted and stored in this origin's IndexedDB (`genesis-id-work`):
   OAuth state; only `schemaVersion`, `createdAt` and ciphertext are stored.
 - The key is kept only in this tab's `sessionStorage`: in the pending
   transaction, then in the one-shot restore signal the callback writes for the
-  returning page. It never goes to IndexedDB, `localStorage`, URLs or another
-  origin.
-- Files are encrypted one at a time, so peak extra memory is the ciphertext so
-  far plus one plaintext copy, each at most 50 MB.
+  returning page (which also names that page). It is never written to
+  IndexedDB, `localStorage`, URLs or another origin.
+- Files are encrypted one at a time. For a 50 MB batch, expect roughly
+  100-150 MB of extra memory while Connect runs: the ciphertext collected so
+  far, one plaintext copy of the file being encrypted, and the structured-clone
+  copy IndexedDB makes during the write. Restoring holds the ciphertext and the
+  decrypted files (about 2x the batch) until the tool takes them.
 
 After a completed or cancelled sign-in the returning page reads and deletes the
 entry in one transaction, decrypts it, and feeds the files back through the
 tool's normal input path. Back from the portal restores the same entry when the
 page reloads instead of coming from the back/forward cache. Tool settings are
-not restored.
+not restored. The entry's 10-minute lifetime starts when the pending
+transaction is written (after any confirm dialog), so the two expire together.
 
 After a failed exchange (invalid or expired code, network or 5xx) with a
 matching, fresh transaction the entry is kept: **Back to Genesis Editor**
 restores the files, and **Try again** carries the same entry into the new
-attempt (its lifetime restarts). A mismatched or missing state, or an expired
-transaction, deletes it.
+attempt (its lifetime restarts). If the carried entry has expired or was
+swept, the page does not start the new attempt; it shows **Files you added
+could not be restored. Please add them again.** and leaves Connect enabled. A
+mismatched or missing state, or an expired transaction, deletes the entry.
 
-The entry is also deleted on restore, when a newer Connect starts, and when Back
-returns to the still-loaded page that started the attempt. An entry left behind
-(the tab was closed, sign-in was abandoned, or the callback opened in another
-tab) is unreadable ciphertext without that tab's key, and is removed on the next
-Editor visit once it is older than the 10-minute pending lifetime. The sweep
-runs only in browsers that have stored work before (a `localStorage` marker),
-so it never creates the database. On a shared computer, a tab that the browser
-reopens with its `sessionStorage` (for example "Reopen closed tab") still has
-the key until the entry expires.
+The restore signal is used only on the page it names. Any other page (for
+example `/` after the error page was reloaded and lost its pending
+transaction) deletes the entry without decrypting it. A page restored from the
+back/forward cache consumes a leftover signal or its own pending entry: if the
+page already holds work, the stored copy is deleted; if it does not (for
+example Back from the portal after **Try again**, where the files were carried
+but never shown), the files are restored. A newer Connect deletes the previous
+attempt's entry, checking that the pending transaction still names the same
+entry before clearing it.
+
+#### What the encryption does and does not protect
+
+Entries are swept only by the Editor itself: an entry left behind (the tab was
+closed, sign-in was abandoned, the callback opened in another tab) is removed
+on the next Editor visit in this browser once it is older than 10 minutes, and
+never if there is no further visit. The sweep runs only in browsers that have
+stored work before (a `localStorage` marker), so it never creates the database.
+
+Leaving the tab does not reliably erase the key. Browsers persist
+`sessionStorage` to disk for session restore: Chromium keeps closed tabs'
+session storage so "Reopen closed tab" can bring it back, and Firefox's
+session-restore file keeps closed tabs' storage across restarts. The key can
+therefore sit in the browser profile next to the ciphertext until both are
+gone. Within the 10-minute lifetime, a reopened tab can restore the files
+through the Editor; after that the Editor refuses them, but someone who can
+read the browser profile directly could still decrypt an entry that has not
+been swept yet. The encryption protects against reading IndexedDB on its own
+(other tabs, storage inspection, a profile copy without session data); it is
+not protection against access to the whole profile on a shared computer.
+
+The file lifetime is deliberately the same as the pending transaction's. A
+shorter one would not shorten the on-disk window, which ends at the next
+sweep, not at expiry; it would only make files disappear for users who take
+longer at the portal (account creation with email verification) while their
+sign-in still succeeds.
 
 | Route | What is kept |
 | --- | --- |
-| `/3d-obj`, `/logo` (image mode), `/raster`, `/annotate` | the shared source image, including one loaded from a URL (Annotate markup and Raster edits are not kept) |
-| `/pdf` | Combine / PDF-to-images documents, Images-to-PDF images, OCR and Compress inputs, and the active PDF task (page ranges, rotations and finishing are not kept) |
-| `/bulk` | the batch with its folder paths (files picked without folder paths keep the **Selected Folder** label) |
+| `/3d-obj`, `/logo` (image mode), `/raster`, `/annotate` | the shared source image, including one loaded from a URL (Annotate markup, Raster edits and layer merges are not kept) |
+| `/pdf` | Combine / PDF-to-images documents, Images-to-PDF images, OCR and Compress inputs, and the active PDF task (page ranges, rotations, OCR text and finishing are not kept) |
+| `/bulk` | the batch with its folder paths (files picked without folder paths keep the **Selected Folder** label; the shared transform and adjustments are not kept) |
 
 When work cannot be kept (over 50 MB, WebCrypto or IndexedDB unavailable, or a
 provider that cannot snapshot), an accessible dialog asks first: **Connecting
 Genesis ID reloads this page. Files you added will need to be added again.**
 with **Continue** / **Stay** (Stay has focus; Escape stays). When the files are
-kept but the page has edits that live only in memory (Annotate markup, Raster
-crop/rotation/adjustments, PDF page ranges, rotations, signature, stamp or page
-numbers), the same dialog says **Your files will be restored, but unsaved edits
-will be lost.**; Stay deletes the copy that was just stored. Nothing loaded
-means no dialog. Return notices (cancelled, restore failed) are shown once and
+kept but the page has edits that live only in memory, the same dialog says **Your files will be restored, but unsaved edits
+will be lost.**; Stay deletes the copy that was just stored. Edits that count:
+Annotate markup not yet downloaded, Raster and Bulk rotation/flip/adjustments
+(and Raster crop), SVG/3D and Logo layer merges and hidden 3D layers, PDF
+output pages that differ from all pages in order, page rotations,
+Images-to-PDF rotations, an OCR result, and a signature, stamp or page
+numbers. Tool settings (sliders, formats, sizes) and layer selections do not
+ask. Nothing loaded means no dialog. Return notices (cancelled, restore failed) are shown once and
 cleared on the next re-render.
 
 ### Account card refresh
@@ -215,7 +250,11 @@ Firebase's documented credential errors from securetoken (`TOKEN_EXPIRED`,
 `MISSING_REFRESH_TOKEN`). Other securetoken errors (`INVALID_GRANT_TYPE`,
 `PROJECT_NUMBER_MISMATCH`, API key or payload errors), a 200 whose body cannot
 be read or is not JSON, network errors, the 15-second request timeout, and 5xx
-responses keep the connection, show **Couldn't refresh account details.
+responses keep the connection for a while. Retrying is bounded: three
+consecutive 4xx failures (other than 408/429), or failures that have lasted
+30 minutes over at least five attempts while the ID token is expired, end the
+connection with **Your connection expired. Please connect again.** Until then
+they keep the connection, show **Couldn't refresh account details.
 Retrying…** instead of any tier or balance, and retry after 2 s, 4 s, 8 s and so
 on, capped at the 60-second polling interval (hidden tabs wait for the resume
 path). Public conversion remains available either way.
