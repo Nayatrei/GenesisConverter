@@ -706,6 +706,17 @@
     }
     global.addEventListener('focus', refreshOnResume);
     document.addEventListener('visibilitychange', refreshOnResume);
+    // Back from the ID portal can restore this document from the back/forward
+    // cache with the Connect button still disabled from the click that left it.
+    // Re-render immediately, then re-read the stored session. A stale pending
+    // transaction may remain; the next Connect overwrites it.
+    global.addEventListener('pageshow', (event) => {
+        if (!event.persisted) return;
+        slots.forEach((slot) => {
+            if (slot.isConnected && slot.querySelector('.genesis-id-connect')) renderDisconnected(slot);
+        });
+        void mountAll();
+    });
 
     global.GenesisId = Object.freeze({
         appId: 'genesis-editor',

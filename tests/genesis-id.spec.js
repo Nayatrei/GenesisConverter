@@ -427,3 +427,33 @@ test('return navigation accepts only same-origin root-relative paths', async ({ 
         expect(value.startsWith('/\\')).toBe(false);
     }
 });
+
+test('returning from the ID portal through history re-enables Connect', async ({ page }) => {
+    // A 204 answer cancels the navigation, leaving the document exactly as a
+    // back/forward-cache restore would: the button disabled by the click.
+    await page.route(`${identityOrigin}/**`, (route) => route.fulfill({ status: 204, body: '' }));
+    await page.goto('/raster');
+    const connect = page.getByRole('button', { name: 'Connect Genesis ID' });
+    await connect.click();
+    await expect(connect).toBeDisabled();
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await expect(page.getByRole('button', { name: 'Connect Genesis ID' })).toBeEnabled();
+    // A non-persisted pageshow (ordinary load) does not re-render.
+    await page.evaluate(() => {
+        document.querySelector('.genesis-id-connect').disabled = true;
+        window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }));
+    });
+    await expect(page.getByRole('button', { name: 'Connect Genesis ID' })).toBeDisabled();
+
+    // Real history traversal, with or without the back/forward cache.
+    await page.unroute(`${identityOrigin}/**`);
+    await page.route(`${identityOrigin}/**`, (route) => route.fulfill({
+        contentType: 'text/html',
+        body: '<!doctype html><title>Genesis ID test authorization</title>'
+    }));
+    await page.goto('/raster');
+    await page.getByRole('button', { name: 'Connect Genesis ID' }).click();
+    await page.waitForURL((url) => url.origin === identityOrigin);
+    await page.goBack();
+    await expect(page.getByRole('button', { name: 'Connect Genesis ID' })).toBeEnabled();
+});
