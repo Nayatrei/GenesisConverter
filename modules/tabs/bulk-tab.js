@@ -1,4 +1,4 @@
-import { createZipFile } from '../export3d.js?v=r-9991d9de2d94163a';
+import { createZipFile } from '../export3d.js?v=r-b0a25d54aa7aaecd';
 import {
     canvasToBlobAsync,
     estimateSizeBytes,
@@ -16,7 +16,7 @@ import {
     loadImageElementFromFile,
     sanitizeFileComponent,
     supportsAlphaForFormat
-} from '../raster-utils.js?v=r-9991d9de2d94163a';
+} from '../raster-utils.js?v=r-b0a25d54aa7aaecd';
 import {
     ADJUSTMENT_KEYS,
     ADJUSTMENT_RANGES,
@@ -28,7 +28,7 @@ import {
     isNeutralAdjustments,
     matchFilterPreset,
     normalizeAdjustments
-} from '../shared/image-adjust.js?v=r-9991d9de2d94163a';
+} from '../shared/image-adjust.js?v=r-b0a25d54aa7aaecd';
 
 // ── Export formats ─────────────────────────────────────────────────────────
 // WEBP is wrapped locally rather than pushed into raster-utils.js, matching the
@@ -127,7 +127,7 @@ let heicModulePromise = null;
 function loadHeicModule() {
     if (!heicModulePromise) {
         // A failed load clears the cache so a later batch can retry.
-        heicModulePromise = import('../shared/heic.js?v=r-9991d9de2d94163a')
+        heicModulePromise = import('../shared/heic.js?v=r-b0a25d54aa7aaecd')
             .catch((error) => {
                 heicModulePromise = null;
                 throw error;
@@ -1406,6 +1406,13 @@ export function createBulkTabController({
     // the folder label match the original selection.
     const workProvider = {
         hasWork: () => state.bulk.files.length > 0,
+        // The shared transform and adjustments live only in memory.
+        hasUnsavedChanges: () => state.bulk.files.length > 0 && (
+            bulkEdit.rotation !== 0
+            || bulkEdit.flipH
+            || bulkEdit.flipV
+            || !isNeutralAdjustments(bulkEdit.adjustments)
+        ),
         async snapshot() {
             const entries = state.bulk.files.filter((entry) => entry.file instanceof Blob);
             if (!entries.length) return null;

@@ -5,7 +5,7 @@ import {
     PDF_IMAGE_EXPORT_MAX_TOTAL_BYTES,
     sanitizePdfFilename,
     validatePdfImageExportPlan
-} from './pdf-utils.js?v=r-9991d9de2d94163a';
+} from './pdf-utils.js?v=r-b0a25d54aa7aaecd';
 import {
     canvasToBlobAsync,
     estimateSizeBytes,
@@ -13,11 +13,11 @@ import {
     formatBytes,
     getRasterExtension,
     sanitizeFileComponent
-} from '../raster-utils.js?v=r-9991d9de2d94163a';
-import { createZipFile } from '../export3d.js?v=r-9991d9de2d94163a';
-import { createImageToPdfController } from './pdf-image-to-pdf.js?v=r-9991d9de2d94163a';
-import { createPdfOcrController } from './pdf-ocr.js?v=r-9991d9de2d94163a';
-import { createPdfCompressionController } from './pdf-compress-ui.js?v=r-9991d9de2d94163a';
+} from '../raster-utils.js?v=r-b0a25d54aa7aaecd';
+import { createZipFile } from '../export3d.js?v=r-b0a25d54aa7aaecd';
+import { createImageToPdfController } from './pdf-image-to-pdf.js?v=r-b0a25d54aa7aaecd';
+import { createPdfOcrController } from './pdf-ocr.js?v=r-b0a25d54aa7aaecd';
+import { createPdfCompressionController } from './pdf-compress-ui.js?v=r-b0a25d54aa7aaecd';
 
 let pdfLibPromise = null;
 let pdfJsPromise = null;
@@ -60,16 +60,16 @@ async function exportCanvasToImageBlob(canvas, format) {
 
 async function getPdfLib() {
     if (!pdfLibPromise) {
-        pdfLibPromise = import('../../vendor/pdf-lib/pdf-lib.esm.min.js?v=r-9991d9de2d94163a');
+        pdfLibPromise = import('../../vendor/pdf-lib/pdf-lib.esm.min.js?v=r-b0a25d54aa7aaecd');
     }
     return pdfLibPromise;
 }
 
 async function getPdfJs() {
     if (!pdfJsPromise) {
-        pdfJsPromise = import('../../vendor/pdfjs/pdf.min.mjs?v=r-9991d9de2d94163a').then((pdfjs) => {
+        pdfJsPromise = import('../../vendor/pdfjs/pdf.min.mjs?v=r-b0a25d54aa7aaecd').then((pdfjs) => {
             pdfjs.GlobalWorkerOptions.workerSrc =
-                new URL('../../vendor/pdfjs/pdf.worker.min.mjs?v=r-9991d9de2d94163a', import.meta.url).href;
+                new URL('../../vendor/pdfjs/pdf.worker.min.mjs?v=r-b0a25d54aa7aaecd', import.meta.url).href;
             return pdfjs;
         });
     }
@@ -1753,10 +1753,13 @@ export function createPdfTabController({
     // sign-in reload and adds them back through each tool's own intake.
     function hasUnsavedPdfChanges() {
         const finish = state.pdf.finish || {};
-        return state.pdf.files.some((item) => (
-            String(item.rangeText || '').trim().toLowerCase() !== 'all'
+        // Compare what the output would contain, not the typed text, so "1-3"
+        // on a three-page document is not an edit.
+        return state.pdf.files.some((item) => item.status === 'ready' && (
+            indicesToRangeText(item.selectedIndices, item.pageCount) !== 'all'
             || Object.values(item.pageRotations || {}).some((rotation) => normalizeRotation(rotation) !== 0)
         ))
+            || Boolean(String(state.pdf.ocr?.text || '').trim())
             || (state.pdf.imagesToPdf?.items || []).some((item) => normalizeRotation(item.rotation || 0) !== 0)
             || Boolean(finish.signature?.enabled && finish.signature?.text)
             || Boolean(finish.stamp?.enabled)
