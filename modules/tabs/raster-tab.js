@@ -6,7 +6,7 @@ import {
     getFormatLabel,
     getRasterExtension,
     getScaledDimensions
-} from '../raster-utils.js?v=r-952f538194422355';
+} from '../raster-utils.js?v=r-1df562f9c131b276';
 import {
     ADJUSTMENT_KEYS,
     DEFAULT_ADJUSTMENTS,
@@ -15,7 +15,7 @@ import {
     isNeutralAdjustments,
     matchFilterPreset,
     normalizeAdjustments
-} from '../shared/image-adjust.js?v=r-952f538194422355';
+} from '../shared/image-adjust.js?v=r-1df562f9c131b276';
 
 // Live preview never renders above this edge length. Sliders re-run the whole
 // adjustment pass on every debounced tick, so a 6000px source would otherwise
@@ -988,6 +988,12 @@ export function createRasterTabController({
 
     return {
         bindEvents,
+        // Crop, transforms and adjustments live only in memory.
+        hasEdits: () => edit.rotation !== 0
+            || edit.flipH
+            || edit.flipV
+            || Boolean(edit.crop)
+            || !isNeutralAdjustments(edit.adjustments),
         onSourceImageLoaded,
         onTabActivated,
         setExportScale,

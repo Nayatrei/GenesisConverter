@@ -6,10 +6,16 @@ Browser-based tool that converts images (PNG/JPG) and HTML snippets into multi-c
 Launch: https://editor.genesisframeworks.com/
 
 Genesis ID is an optional account connection. Every converter remains available
-without signing in. The connection uses central authorization-code SSO with
-PKCE and an exact callback; the app displays only tier and whole-Spark balances.
-See [`docs/genesis-id-integration.md`](docs/genesis-id-integration.md) for the
-central gateway allowlist, Agent-token workflow, and deployment checks.
+without signing in. **Connect Genesis ID** uses central authorization-code SSO
+(`https://id.genesisframeworks.com/login`) with S256 PKCE and an exact callback;
+the app displays only tier and whole-Spark balances. Files loaded in a tool are
+kept across the sign-in round trip, encrypted in this browser with a key that
+stays in the tab (or the user is asked first), a cancelled
+sign-in returns to the same page, and **Disconnect this device** makes the next
+connection show the account chooser. See
+[`docs/genesis-id-integration.md`](docs/genesis-id-integration.md) for the
+gateway configuration, callback and error handling, work preservation, the
+Agent-token workflow, and deployment checks.
 
 ## Tabs
 
@@ -48,9 +54,12 @@ npm start
 
 Open `http://127.0.0.1:4173/`. Serving the files as a static site still supports normal 3MF downloads, but direct Bambu Studio handoff will fall back to download-and-open because it needs the temporary transfer endpoint.
 
-For local Genesis ID SSO, the central gateway must temporarily allow the exact
-callback `http://127.0.0.1:4173/auth/callback/` and CORS origin
-`http://127.0.0.1:4173`. No Firebase or SSO secret is stored in this repository.
+For local Genesis ID SSO, use a non-production gateway: its built-in
+`LOCAL_SSO_CLIENTS` already allows the exact callback
+`http://127.0.0.1:4173/auth/callback/`, and that callback's origin is added to
+CORS automatically. Production allows only the official
+`https://editor.genesisframeworks.com/auth/callback/`. No Firebase or SSO secret
+is stored in this repository.
 
 Tests use Playwright and start the same server:
 
@@ -58,6 +67,9 @@ Tests use Playwright and start the same server:
 npm install
 npx playwright test
 ```
+
+Set `PLAYWRIGHT_PORT` to run the suite on another port, for example
+`PLAYWRIGHT_PORT=9531 npx playwright test`.
 
 ## Presets (SVG tab)
 

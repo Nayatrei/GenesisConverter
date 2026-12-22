@@ -146,7 +146,10 @@ export function createAnnotateTabController({
         source: { width: 0, height: 0 },
         view: { width: 0, height: 0, scale: 1 },
         pendingText: null,
-        generation: null
+        generation: null,
+        // The objects as of the last successful download, so markup that was
+        // already saved does not count as unsaved work.
+        savedObjects: null
     };
 
     function getContext() {
@@ -705,6 +708,7 @@ export function createAnnotateTabController({
             }
 
             downloadBlob(blob, `${getImageBaseName()}_annotated.${format.extension}`);
+            editor.savedObjects = editor.objects.slice();
             if (elements.statusText) {
                 elements.statusText.textContent = `Saved ${format.label} at ${canvas.width}×${canvas.height}.`;
             }
@@ -718,6 +722,7 @@ export function createAnnotateTabController({
 
     function resetForNewImage() {
         editor.objects = [];
+        editor.savedObjects = null;
         editor.redoStack = [];
         editor.draft = null;
         editor.pointerId = null;
@@ -831,6 +836,12 @@ export function createAnnotateTabController({
 
     return {
         bindEvents,
+        // Markup lives only in memory; Genesis ID asks before a reload drops it.
+        hasEdits: () => editor.objects.length > 0 && !(
+            editor.savedObjects
+            && editor.savedObjects.length === editor.objects.length
+            && editor.savedObjects.every((object, index) => object === editor.objects[index])
+        ),
         onSourceImageLoaded,
         onTabActivated,
         setTool,

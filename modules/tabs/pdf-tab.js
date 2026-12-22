@@ -5,7 +5,7 @@ import {
     PDF_IMAGE_EXPORT_MAX_TOTAL_BYTES,
     sanitizePdfFilename,
     validatePdfImageExportPlan
-} from './pdf-utils.js?v=r-952f538194422355';
+} from './pdf-utils.js?v=r-1df562f9c131b276';
 import {
     canvasToBlobAsync,
     estimateSizeBytes,
@@ -13,11 +13,11 @@ import {
     formatBytes,
     getRasterExtension,
     sanitizeFileComponent
-} from '../raster-utils.js?v=r-952f538194422355';
-import { createZipFile } from '../export3d.js?v=r-952f538194422355';
-import { createImageToPdfController } from './pdf-image-to-pdf.js?v=r-952f538194422355';
-import { createPdfOcrController } from './pdf-ocr.js?v=r-952f538194422355';
-import { createPdfCompressionController } from './pdf-compress-ui.js?v=r-952f538194422355';
+} from '../raster-utils.js?v=r-1df562f9c131b276';
+import { createZipFile } from '../export3d.js?v=r-1df562f9c131b276';
+import { createImageToPdfController } from './pdf-image-to-pdf.js?v=r-1df562f9c131b276';
+import { createPdfOcrController } from './pdf-ocr.js?v=r-1df562f9c131b276';
+import { createPdfCompressionController } from './pdf-compress-ui.js?v=r-1df562f9c131b276';
 
 let pdfLibPromise = null;
 let pdfJsPromise = null;
@@ -60,16 +60,16 @@ async function exportCanvasToImageBlob(canvas, format) {
 
 async function getPdfLib() {
     if (!pdfLibPromise) {
-        pdfLibPromise = import('../../vendor/pdf-lib/pdf-lib.esm.min.js?v=r-952f538194422355');
+        pdfLibPromise = import('../../vendor/pdf-lib/pdf-lib.esm.min.js?v=r-1df562f9c131b276');
     }
     return pdfLibPromise;
 }
 
 async function getPdfJs() {
     if (!pdfJsPromise) {
-        pdfJsPromise = import('../../vendor/pdfjs/pdf.min.mjs?v=r-952f538194422355').then((pdfjs) => {
+        pdfJsPromise = import('../../vendor/pdfjs/pdf.min.mjs?v=r-1df562f9c131b276').then((pdfjs) => {
             pdfjs.GlobalWorkerOptions.workerSrc =
-                new URL('../../vendor/pdfjs/pdf.worker.min.mjs?v=r-952f538194422355', import.meta.url).href;
+                new URL('../../vendor/pdfjs/pdf.worker.min.mjs?v=r-1df562f9c131b276', import.meta.url).href;
             return pdfjs;
         });
     }
@@ -1749,10 +1749,77 @@ export function createPdfTabController({
         compressionController.render();
     }
 
+    // Genesis ID work provider: keeps every PDF tool's input files across the
+    // sign-in reload and adds them back through each tool's own intake.
+    function hasUnsavedPdfChanges() {
+        const finish = state.pdf.finish || {};
+        // Compare what the output would contain, not the typed text, so "1-3"
+        // on a three-page document is not an edit.
+        return state.pdf.files.some((item) => item.status === 'ready' && (
+            indicesToRangeText(item.selectedIndices, item.pageCount) !== 'all'
+            || Object.values(item.pageRotations || {}).some((rotation) => normalizeRotation(rotation) !== 0)
+        ))
+            || Boolean(String(state.pdf.ocr?.text || '').trim())
+            || (state.pdf.imagesToPdf?.items || []).some((item) => normalizeRotation(item.rotation || 0) !== 0)
+            || Boolean(finish.signature?.enabled && finish.signature?.text)
+            || Boolean(finish.stamp?.enabled)
+            || Boolean(finish.pageNumbers?.enabled);
+    }
+
+    const workProvider = {
+        // Files come back after sign-in; page choices and finishing do not.
+        hasUnsavedChanges: hasUnsavedPdfChanges,
+        hasWork() {
+            return state.pdf.files.length > 0
+                || Boolean(state.pdf.imagesToPdf?.items?.length)
+                || state.pdf.ocr?.file instanceof Blob
+                || state.pdf.compression?.file instanceof Blob;
+        },
+        async snapshot() {
+            const groups = {
+                documents: state.pdf.files.map((item) => item.file),
+                images: (state.pdf.imagesToPdf?.items || []).map((item) => item.file),
+                ocr: [state.pdf.ocr?.file],
+                compress: [state.pdf.compression?.file]
+            };
+            for (const key of Object.keys(groups)) groups[key] = groups[key].filter((file) => file instanceof File);
+            const files = Object.values(groups).flat();
+            if (!files.length) return null;
+            return {
+                files,
+                data: {
+                    activeTask: getActiveTask(),
+                    counts: Object.fromEntries(Object.entries(groups).map(([key, list]) => [key, list.length]))
+                }
+            };
+        },
+        async restore({ files, data }) {
+            const counts = data?.counts || {};
+            let offset = 0;
+            const take = (key) => {
+                const count = Math.max(0, Math.min(Number(counts[key]) || 0, files.length - offset));
+                const part = files.slice(offset, offset + count);
+                offset += count;
+                return part;
+            };
+            const documents = take('documents');
+            const images = take('images');
+            const ocr = take('ocr');
+            const compress = take('compress');
+            setActiveTask(data?.activeTask);
+            if (documents.length) await addPdfFiles(documents);
+            if (images.length) await imageToPdfController.addFiles(images);
+            if (ocr.length) ocrController.setFileList(ocr);
+            if (compress.length) compressionController.setFiles(compress);
+            setActiveTask(data?.activeTask);
+        }
+    };
+
     return {
         bindEvents,
         onTabActivated,
         addPdfFiles,
+        workProvider,
         dispose() {
             imageToPdfController.dispose();
             ocrController.dispose();

@@ -70,6 +70,72 @@
     line-height: 1.35;
 }
 
+.genesis-id-message.is-neutral {
+    color: inherit;
+    opacity: 0.82;
+}
+
+.genesis-id-confirm {
+    width: min(26rem, calc(100vw - 2rem));
+    padding: 1.4rem;
+    border: 1px solid rgba(139, 92, 246, 0.35);
+    border-radius: 1rem;
+    color: #20202a;
+    background: #fff;
+    box-shadow: 0 1.25rem 4rem rgba(20, 14, 34, 0.35);
+    font-family: Inter, Geist, "Noto Sans KR", sans-serif;
+}
+
+.genesis-id-confirm::backdrop {
+    background: rgba(10, 8, 16, 0.6);
+}
+
+.genesis-id-confirm h2 {
+    margin: 0;
+    font-size: 1.05rem;
+    line-height: 1.35;
+}
+
+.genesis-id-confirm p {
+    margin: 0.6rem 0 0;
+    color: #55525f;
+    font-size: 0.92rem;
+    line-height: 1.5;
+}
+
+.genesis-id-confirm-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.6rem;
+    margin-top: 1.25rem;
+}
+
+.genesis-id-confirm-actions button {
+    min-width: 6rem;
+    min-height: 2.75rem;
+    padding: 0.6rem 1.1rem;
+    border: 1px solid #ded8ef;
+    border-radius: 0.7rem;
+    color: #4c1d95;
+    background: #f7f3ff;
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.genesis-id-confirm-actions [data-genesis-id-confirm-continue] {
+    border-color: #6d28d9;
+    color: #fff;
+    background: #6d28d9;
+}
+
+.genesis-id-confirm-actions button:focus-visible {
+    outline: 3px solid rgba(124, 58, 237, 0.4);
+    outline-offset: 2px;
+}
+
 .genesis-id-menu {
     position: absolute;
     top: calc(100% + 0.55rem);
@@ -165,5 +231,29 @@
     [data-variant="landing"] .genesis-id-account > span:not(.genesis-id-dot),
     [data-variant="landing"] .genesis-id-account small {
         display: none;
+    }
+}
+
+/* Compact header (matches stage-theme's <=1023px Tools disclosure): stage-theme
+   shrinks the header controls to 36px and 9-10px text. Give the account control
+   a 44px touch target and readable text there; the desktop header is unchanged. */
+@media (max-width: 1023px) {
+    body.immersive-stage .stage-header [data-genesis-id-slot] :is(.genesis-id-connect, .genesis-id-account) {
+        min-height: 44px;
+        padding: 10px 14px;
+        font-size: 13px;
+        line-height: 1.2;
+        white-space: nowrap;
+    }
+
+    body.immersive-stage .stage-header [data-genesis-id-slot] .genesis-id-account small {
+        font-size: 11px;
+    }
+}
+
+@media (max-width: 380px) {
+    body.immersive-stage .stage-header [data-genesis-id-slot] :is(.genesis-id-connect, .genesis-id-account) {
+        padding-inline: 10px;
+        font-size: 12px;
     }
 }
