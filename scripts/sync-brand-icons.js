@@ -2,15 +2,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const root = path.resolve(__dirname, '..');
-const assets = ['icon-512.png', 'icon-192.png', 'favicon.ico', 'favicon-16x16.png',
-    'favicon-32x32.png', 'apple-touch-icon.png', 'maskable-icon-192.png', 'maskable-icon-512.png'];
+const assets = ['icon-512.png', 'icon-192.png', 'icon-1024.png', 'favicon.ico',
+    'favicon-16x16.png', 'favicon-32x32.png', 'favicon-48x48.png', 'apple-touch-icon.png',
+    'maskable-icon-192.png', 'maskable-icon-512.png'];
 const hash = crypto.createHash('sha256');
 for (const name of assets) hash.update(name).update(fs.readFileSync(path.join(root, name)));
 const version = 'brand-' + hash.digest('hex').slice(0, 16);
 
 function syncBrandIcons() {
     const head = `<!-- BRAND-ICONS:start -->
-    <link rel="icon" type="image/x-icon" href="/favicon.ico?v=${version}">
+    <link rel="icon" type="image/x-icon" sizes="16x16 24x24 32x32 48x48 64x64 128x128 256x256" href="/favicon.ico?v=${version}">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png?v=${version}">
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=${version}">
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=${version}">
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=${version}">

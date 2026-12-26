@@ -1,17 +1,19 @@
 # Editor brand icon source
 
-The approved master is the **Image Tool robot with image/3D printer**, not the
-Genesis ID `genesis-i-app-icon` or a promotional poster.
+The approved Editor icons come from the Genesis glass brand pack. The
+canonical directory is
+`BrandIdentity/assets/app-icons/genesis-glass-20261226/apps/editor`.
 
-- Canonical workspace reference: `BrandIdentity/assets/app-icons/references/genesis-image-tool.png`
-- Checked-in byte-identical master: `icon-512.png`
-- SHA-256: `a9c538a5340261c561e0400e110bb9a3a161c7c8ced966831383d655f5d77b8a`
+- `icon-512.png` is the 512px standard installation icon.
+- Its SHA-256 is `9853f8a4acffd21d74cc005cb79eca2a0a67dc0756712094ee4fcdddd2828057`.
+- The pack includes a seven-frame ICO, 16/32/48px PNG favicons, a 180px Apple
+  touch icon, standard installation icons at 192/512/1024px and separate
+  192/512px maskable icons.
 
-`scripts/generate-brand-icons.py` uses Pillow to resize this master to browser
-favicons, a multi-size ICO, Apple Touch and PWA sizes. It never crops, redraws or
-generates artwork. Maskable variants use an opaque background with the entire
-artwork inside the 80%-diameter safe circle. Python is not needed at deploy time;
-the generated assets are committed.
+To refresh the checked-in copies, run
+`python scripts/generate-brand-icons.py <approved-apps/editor-directory>`.
+The script copies the finished artwork from the pack. All ten files are
+committed for use by the JavaScript build.
 
 `npm run build` synchronizes all public page heads and the callback with the
 same content-derived `brand-…` asset version and updates PWA references. The
