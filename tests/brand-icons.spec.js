@@ -5,16 +5,24 @@ const { test, expect } = require('@playwright/test');
 const root = path.resolve(__dirname, '..');
 const digest = file => crypto.createHash('sha256').update(fs.readFileSync(path.join(root, file))).digest('hex');
 
-test('Editor master and resized browser/install icons retain approved identity', () => {
-    expect(digest('icon-512.png')).toBe('a9c538a5340261c561e0400e110bb9a3a161c7c8ced966831383d655f5d77b8a');
+test('Editor browser and install icons use the approved glass pack', () => {
+    expect(digest('icon-512.png')).toBe('9853f8a4acffd21d74cc005cb79eca2a0a67dc0756712094ee4fcdddd2828057');
     for (const [file, size] of [['favicon-16x16.png',16], ['favicon-32x32.png',32],
-        ['apple-touch-icon.png',180], ['icon-192.png',192], ['icon-512.png',512],
+        ['favicon-48x48.png',48], ['apple-touch-icon.png',180], ['icon-192.png',192],
+        ['icon-512.png',512], ['icon-1024.png',1024],
         ['maskable-icon-192.png',192], ['maskable-icon-512.png',512]]) {
         const png = fs.readFileSync(path.join(root, file));
         expect([png.readUInt32BE(16), png.readUInt32BE(20)], file).toEqual([size,size]);
     }
     const ico = fs.readFileSync(path.join(root, 'favicon.ico'));
-    expect([ico.readUInt16LE(0), ico.readUInt16LE(2), ico.readUInt16LE(4)]).toEqual([0,1,4]);
+    expect([ico.readUInt16LE(0), ico.readUInt16LE(2), ico.readUInt16LE(4)]).toEqual([0, 1, 7]);
+    const frames = Array.from({ length: 7 }, (_, index) => {
+        const offset = 6 + index * 16;
+        return [ico[offset] || 256, ico[offset + 1] || 256];
+    });
+    expect(frames.sort((left, right) => left[0] - right[0])).toEqual(
+        [16, 24, 32, 48, 64, 128, 256].map(size => [size, size])
+    );
 });
 
 test('all public entrypoints and callback share versioned favicons and manifest', async ({ request }) => {
@@ -25,7 +33,7 @@ test('all public entrypoints and callback share versioned favicons and manifest'
         const response = await request.get(route);
         expect(response.ok(), route).toBe(true);
         const html = await response.text();
-        for (const file of ['favicon.ico','favicon-16x16.png','favicon-32x32.png','apple-touch-icon.png','manifest.webmanifest']) {
+        for (const file of ['favicon.ico','favicon-16x16.png','favicon-32x32.png','favicon-48x48.png','apple-touch-icon.png','manifest.webmanifest']) {
             const match = html.match(new RegExp(`href="/${file.replaceAll('.', '\\.')}\\?v=(brand-[a-f0-9]{16})"`));
             expect(match, `${route}: ${file}`).not.toBeNull();
             versions.add(match[1]);
@@ -34,6 +42,10 @@ test('all public entrypoints and callback share versioned favicons and manifest'
     }
     expect(versions.size).toBe(1);
     const manifest = await (await request.get('/manifest.webmanifest')).json();
+    expect(manifest.icons.map(({ sizes, purpose }) => [sizes, purpose])).toEqual([
+        ['192x192', 'any'], ['512x512', 'any'], ['1024x1024', 'any'],
+        ['192x192', 'maskable'], ['512x512', 'maskable']
+    ]);
     for (const icon of manifest.icons) {
         expect(icon.src).toContain(`?v=${[...versions][0]}`);
         expect((await request.get(icon.src)).ok()).toBe(true);

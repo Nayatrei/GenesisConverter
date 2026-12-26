@@ -3,7 +3,7 @@ import {
 	Matrix3,
 	Vector2,
 	Vector3
-} from '../../../build/three.module.js?v=r-1df562f9c131b276';
+} from '../../../build/three.module.js?v=r-14bc2f09ca369715';
 
 class OBJExporter {
 
