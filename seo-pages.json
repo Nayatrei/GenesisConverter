@@ -1,26 +1,26 @@
 {
   "3d-obj": {
-    "title": "Image to STL & Layered 3D Converter | Genesis Image Tools",
-    "description": "Turn flat PNG and JPG artwork into layered 3D models in your browser. Preview print dimensions and export per-layer STL, OBJ or Bambu 3MF files."
+    "title": "Bambu 3D: Image to 3MF, STL or OBJ | Genesis Editor",
+    "description": "Turn a drawing into a 3D print. Preview the layers and save a Bambu 3MF, an OBJ with colors or STL files."
   },
   "logo": {
-    "title": "Logo to 3D & Bambu 3MF Converter | Genesis Image Tools",
-    "description": "Build layered 3D logos from images, SVG or text presets. Check model size and filament layers, then export a Bambu 3MF project or per-layer STL files."
+    "title": "Logo: Make a 3D Name or Badge | Genesis Editor",
+    "description": "Type a name or open a logo. Choose the colors and save a 3MF project or STL files for printing."
   },
   "raster": {
-    "title": "Resize & Convert Images Online | Genesis Image Tools",
-    "description": "Resize and convert images in your browser. Open PNG, JPG, WebP or HEIC images, adjust your image and download the result without signing in."
+    "title": "Raster: Crop, Resize & Convert a Photo | Genesis Editor",
+    "description": "Open a picture, crop it or set an exact size. Save a PNG, JPG, WebP or TGA copy without changing your original."
   },
   "bulk": {
-    "title": "Batch Image Converter & Resizer | Genesis Image Tools",
-    "description": "Convert and resize multiple images in your browser. Prepare a batch of image exports with Genesis Image Tools, without signing in."
+    "title": "Bulk: Resize Many Pictures | Genesis Editor",
+    "description": "Choose several pictures or a folder. Resize or convert them together and download one ZIP file."
   },
   "pdf": {
-    "title": "Compress & Convert PDFs | Genesis Image Tools",
-    "description": "Make a smaller PDF copy, combine pages, save PDF pages as images, or turn images into a PDF. Private browser tools with no upload or sign-in."
+    "title": "PDF: Compress, Combine & Convert | Genesis Editor",
+    "description": "Make PDFs smaller, combine pages, convert between images and PDF, or read text from a scan. Work on your device."
   },
   "annotate": {
-    "title": "Annotate Images Online | Genesis Image Tools",
-    "description": "Open an image and add annotations in your browser. Mark up screenshots and visual feedback with Genesis Image Tools, without signing in."
+    "title": "Annotate: Draw & Write on a Photo | Genesis Editor",
+    "description": "Add arrows, labels or a drawing to a picture. Undo changes and save a new copy without changing the original."
   }
 }

@@ -17,7 +17,7 @@ export function mountStageLayout() {
     document.getElementById('stage-control-source')?.remove();
 }
 
-const imageEntryCases = new Set(['raster', 'annotate']);
+const imageEntryCases = new Set(['raster', 'annotate', 'bulk']);
 
 /** A shared input can be collapsible for one tool and always open for another.
  * Preserve the collapsible cases' choice by tool, never on the input itself. */

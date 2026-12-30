@@ -1,12 +1,15 @@
 import {
     canvasToBlobAsync,
+    canEncodeWebpNatively,
     estimateSizeBytes,
     exportCanvasToRasterBlob,
     formatBytes,
     getFormatLabel,
     getRasterExtension,
-    getScaledDimensions
-} from '../raster-utils.js?v=r-14bc2f09ca369715';
+    getScaledDimensions,
+    tgaByteLength,
+    isSafeRasterSize
+} from '../raster-utils.js?v=r-98cf678db3f60f95';
 import {
     ADJUSTMENT_KEYS,
     DEFAULT_ADJUSTMENTS,
@@ -15,7 +18,7 @@ import {
     isNeutralAdjustments,
     matchFilterPreset,
     normalizeAdjustments
-} from '../shared/image-adjust.js?v=r-14bc2f09ca369715';
+} from '../shared/image-adjust.js?v=r-98cf678db3f60f95';
 
 // Live preview never renders above this edge length. Sliders re-run the whole
 // adjustment pass on every debounced tick, so a 6000px source would otherwise
@@ -46,8 +49,12 @@ function resolvePreserveAlpha(format, preserveAlpha) {
     return supportsAlphaForRasterFormat(format) ? !!preserveAlpha : false;
 }
 
-function encodeRasterCanvas(canvas, format, preserveAlpha) {
-    if (format === 'webp') return canvasToBlobAsync(canvas, 'image/webp', WEBP_QUALITY);
+async function encodeRasterCanvas(canvas, format, preserveAlpha) {
+    if (format === 'webp') {
+        const blob = await canvasToBlobAsync(canvas, 'image/webp', WEBP_QUALITY);
+        if (blob.type !== 'image/webp') throw new Error('This browser can’t save WebP. Choose PNG or JPG instead.');
+        return blob;
+    }
     return exportCanvasToRasterBlob(canvas, format, preserveAlpha);
 }
 
@@ -334,12 +341,15 @@ export function createRasterTabController({
     function setActiveChannel(channel) {
         activeChannel = channel;
         document.querySelectorAll('#tab-raster .rgba-channel-tab').forEach((tab) => {
-            tab.classList.toggle('active', tab.dataset.channel === channel);
+            const selected = tab.dataset.channel === channel;
+            tab.classList.toggle('active', selected);
+            tab.setAttribute('aria-pressed', String(selected));
         });
         displayChannel(channel);
     }
 
     function refreshPreview() {
+        if (state.activeTab !== 'raster') return;
         if (!hasSingleImageLoaded()) return;
         if (!elements.sourceImage?.complete || !elements.sourceImage?.naturalWidth) return;
 
@@ -416,6 +426,7 @@ export function createRasterTabController({
     }
 
     async function runSizeEstimates(targetDims, requestId) {
+        if (state.activeTab !== 'raster' || requestId !== sizeEstimateRequestId) return;
         const configs = getEstimateTargets();
         // One render per alpha mode, reused by every format that shares it.
         const canvasByAlpha = new Map();
@@ -427,6 +438,12 @@ export function createRasterTabController({
         };
 
         const results = await Promise.all(configs.map(async (config) => {
+            if (config.format === 'tga') {
+                return { ...config, bytes: tgaByteLength(targetDims.width, targetDims.height, config.preserveAlpha) };
+            }
+            if (config.format === 'webp' && !canEncodeWebpNatively()) {
+                return { ...config, approximate: true, bytes: estimateSizeBytes(targetDims.width, targetDims.height, 'jpg', config.preserveAlpha) };
+            }
             const cacheKey = getEstimateCacheKey(targetDims, config.format, config.preserveAlpha);
             if (sizeEstimateCache.has(cacheKey)) {
                 return { ...config, bytes: sizeEstimateCache.get(cacheKey) };
@@ -435,7 +452,7 @@ export function createRasterTabController({
                 const canvas = canvasFor(config.preserveAlpha);
                 if (!canvas) throw new Error('Pipeline canvas unavailable.');
                 const blob = await encodeRasterCanvas(canvas, config.format, config.preserveAlpha);
-                sizeEstimateCache.set(cacheKey, blob.size);
+                if (requestId === sizeEstimateRequestId) sizeEstimateCache.set(cacheKey, blob.size);
                 return { ...config, bytes: blob.size };
             } catch (error) {
                 console.warn(`Falling back to approximate ${getRasterFormatLabel(config.format)} estimate.`, error);
@@ -443,14 +460,15 @@ export function createRasterTabController({
                 const approximateFormat = config.format === 'webp' ? 'jpg' : config.format;
                 return {
                     ...config,
+                    approximate: true,
                     bytes: estimateSizeBytes(targetDims.width, targetDims.height, approximateFormat, config.preserveAlpha)
                 };
             }
         }));
 
         if (requestId !== sizeEstimateRequestId) return;
-        results.forEach(({ element, bytes }) => {
-            element.textContent = formatBytes(bytes);
+        results.forEach(({ element, bytes, approximate }) => {
+            element.textContent = (approximate ? '≈ ' : '') + formatBytes(bytes);
         });
     }
 
@@ -460,12 +478,20 @@ export function createRasterTabController({
             estimateTimer = null;
         }
 
-        if (!targetDims || !elements.sourceImage?.complete || !elements.sourceImage?.naturalWidth) {
+        const requestId = ++sizeEstimateRequestId;
+        if (state.activeTab !== 'raster' || !targetDims || !elements.sourceImage?.complete || !elements.sourceImage?.naturalWidth) {
             clearSizeEstimates();
             return;
         }
 
-        const requestId = ++sizeEstimateRequestId;
+        // Do not allocate multiple full-size canvases just to fill in estimates.
+        if (targetDims.width * targetDims.height > 4_000_000) {
+            for (const { element, format, preserveAlpha } of getEstimateTargets()) {
+                const bytes = estimateSizeBytes(targetDims.width, targetDims.height, format === 'webp' ? 'jpg' : format, preserveAlpha);
+                element.textContent = (format === 'tga' ? '' : '≈ ') + formatBytes(bytes);
+            }
+            return;
+        }
         getEstimateTargets().forEach((config) => {
             const cacheKey = getEstimateCacheKey(targetDims, config.format, config.preserveAlpha);
             config.element.textContent = sizeEstimateCache.has(cacheKey)
@@ -481,6 +507,38 @@ export function createRasterTabController({
 
     // ── Readouts ────────────────────────────────────────────────────────────
 
+    const widthInput = dom('raster-width');
+    const heightInput = dom('raster-height');
+    const sizeTip = dom('raster-size-tip');
+    const saveButtons = [elements.saveResizedJpgBtn, elements.saveResizedPngBtn, elements.saveResizedTgaBtn, dom('save-resized-webp-btn')].filter(Boolean);
+
+    function setSizeError(message = '') {
+        if (sizeTip) {
+            sizeTip.textContent = message || 'Change one side. The other follows.';
+            sizeTip.toggleAttribute('data-error', Boolean(message));
+        }
+        syncSaveButtons();
+    }
+
+    let saving = false;
+    let savedSignature;
+    function syncSaveButtons() {
+        const blocked = saving || cropMode || !getBaseDimensions() || sizeTip?.hasAttribute('data-error');
+        for (const button of saveButtons) button.disabled = Boolean(blocked);
+    }
+
+    function resizeToPixels(axis, input) {
+        const dims = getBaseDimensions();
+        if (!dims) return;
+        if (!input.validity.valid) {
+            input.setAttribute('aria-invalid', 'true');
+            setSizeError('Enter a whole number from 1 to 16,384 pixels.');
+            return;
+        }
+        // Retain the precise ratio for export. Only the percent label is rounded.
+        setExportScale(100 * input.valueAsNumber / dims[axis]);
+    }
+
     function updateExportScaleDisplay() {
         const dims = getBaseDimensions();
         if (!dims) {
@@ -491,6 +549,13 @@ export function createRasterTabController({
         }
 
         const target = getScaledDimensions(dims, state.exportScale);
+        for (const [input, value] of [[widthInput, target.width], [heightInput, target.height]]) {
+            if (!input) continue;
+            if (input.valueAsNumber !== value) input.value = value;
+            input.removeAttribute('aria-invalid');
+        }
+        const tooLarge = !isSafeRasterSize(target);
+        setSizeError(tooLarge ? 'Choose a smaller size: up to 16,384 pixels per side and 32 million pixels total.' : '');
 
         if (elements.exportSizeCurrent) {
             elements.exportSizeCurrent.textContent = `${dims.width}×${dims.height}px`;
@@ -501,7 +566,7 @@ export function createRasterTabController({
 
         const exportScaleDisplay = dom('export-scale-display');
         if (exportScaleDisplay) {
-            exportScaleDisplay.textContent = `(${state.exportScale}%)`;
+            exportScaleDisplay.textContent = `(${Number(state.exportScale.toFixed(2))}%)`;
         }
 
         // The metadata strip tracks the working image, so a rotate or a crop is
@@ -528,13 +593,17 @@ export function createRasterTabController({
             originalFileSize.textContent = state.originalImageSize ? formatBytes(state.originalImageSize) : '—';
         }
 
-        updateSizeEstimates(target);
+        updateSizeEstimates(tooLarge ? null : target);
     }
 
-    function setExportScale(scale) {
-        state.exportScale = Math.min(500, Math.max(1, Math.round(scale)));
+    function setExportScale(scale, { keepPercentage = false } = {}) {
+        if (!Number.isFinite(scale) || scale <= 0) return;
+        state.exportScale = scale;
+        if (!keepPercentage && elements.resizeCustomInput) elements.resizeCustomInput.value = '';
         elements.resizeChips.forEach((chip) => {
-            chip.classList.toggle('active', parseInt(chip.dataset.scale, 10) === state.exportScale);
+            const selected = Number(chip.dataset.scale) === state.exportScale;
+            chip.classList.toggle('active', selected);
+            chip.setAttribute('aria-pressed', String(selected));
         });
         updateExportScaleDisplay();
     }
@@ -664,7 +733,56 @@ export function createRasterTabController({
             cropDrag = null;
         }
 
-        if (cropMode !== wasActive) refreshPreview();
+        if (cropMode !== wasActive) {
+            syncSaveButtons();
+            refreshPreview();
+            if (cropMode) {
+                overlay?.focus({ preventScroll: true });
+                const frame = overlay?.parentElement;
+                // Keep the whole selection visible above Apply, below the sticky header.
+                if (frame && (frame.getBoundingClientRect().top < 84 || actions?.getBoundingClientRect().bottom > innerHeight)) {
+                    frame.scrollIntoView({ block: 'start', behavior: 'instant' });
+                }
+            }
+            else if (actions?.contains(document.activeElement) || document.activeElement === overlay) toggle?.focus({ preventScroll: true });
+        }
+    }
+
+    function selectCropShape(ratio) {
+        if (!cropMode || !cropSpace) return;
+        const [w, h] = ratio.split(':').map(Number);
+        const scale = Math.min(cropSpace.width / w, cropSpace.height / h);
+        // Keep a whole-pixel rectangle even when the source isn't divisible by the ratio.
+        const width = Math.max(1, Math.round(w * scale));
+        const height = Math.max(1, Math.round(h * scale));
+        cropDisplayRect = {
+            x: Math.floor((cropSpace.width - width) / 2),
+            y: Math.floor((cropSpace.height - height) / 2),
+            width, height
+        };
+        renderCropBox();
+    }
+
+    function onCropKey(event) {
+        if (!cropMode || !cropSpace || !cropDisplayRect || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            setCropMode(false);
+            return;
+        }
+        if (event.key === 'Enter' && event.target === dom('raster-crop-overlay')) {
+            event.preventDefault();
+            applyCrop();
+            return;
+        }
+        const direction = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[event.key];
+        if (!direction) return;
+        event.preventDefault();
+        const step = event.shiftKey ? 10 : 1;
+        const rect = cropDisplayRect;
+        rect.x = clamp(rect.x + direction[0] * step, 0, cropSpace.width - rect.width);
+        rect.y = clamp(rect.y + direction[1] * step, 0, cropSpace.height - rect.height);
+        renderCropBox();
     }
 
     function pointerToCropSpace(event) {
@@ -837,18 +955,32 @@ export function createRasterTabController({
         if (!dims) return;
 
         const target = getScaledDimensions(dims, state.exportScale);
+        if (saving || cropMode || !isSafeRasterSize(target) || sizeTip?.hasAttribute('data-error')) return;
+        const fileName = getImageBaseName();
+        const generation = state.sourceGeneration;
+        const signature = getEditSignature();
         const preserveAlpha = resolvePreserveAlpha(type, state.preserveAlpha);
 
+        saving = true;
+        syncSaveButtons();
         try {
             const canvas = renderExportCanvas(target, preserveAlpha);
             if (!canvas) throw new Error('Could not build the export canvas.');
             const blob = await encodeRasterCanvas(canvas, type, preserveAlpha);
-            downloadBlob(blob, `${getImageBaseName()}_${target.width}x${target.height}.${getRasterFormatExtension(type)}`);
+            downloadBlob(blob, `${fileName}_${target.width}x${target.height}.${getRasterFormatExtension(type)}`);
+            if (generation !== state.sourceGeneration) return;
+            savedSignature = signature;
+            if (state.activeTab !== 'raster') return;
             const alphaNote = preserveAlpha && (type === 'tga' || type === 'webp') ? ' Includes alpha.' : '';
             elements.statusText.textContent = `Saved ${getRasterFormatLabel(type)} at ${target.width}×${target.height}.${alphaNote}`;
         } catch (error) {
             console.error('Raster export failed:', error);
-            elements.statusText.textContent = 'Failed to export image.';
+            if (generation === state.sourceGeneration && state.activeTab === 'raster') {
+                elements.statusText.textContent = error.message || 'Try a smaller size or choose PNG.';
+            }
+        } finally {
+            saving = false;
+            syncSaveButtons();
         }
     }
 
@@ -856,17 +988,12 @@ export function createRasterTabController({
 
     function syncRasterEmptyState() {
         const content = dom('raster-content');
-        const originalPreview = dom('raster-original-preview');
-        const originalImg = dom('raster-original-img');
         const hasImage = hasSingleImageLoaded();
         if (content) content.classList.toggle('hidden', !hasImage);
-        if (originalPreview) originalPreview.classList.toggle('hidden', !hasImage);
-        if (originalImg && hasImage && elements.sourceImage?.src) {
-            originalImg.src = elements.sourceImage.src;
-        }
     }
 
     function resetEditState() {
+        setActiveChannel('rgb');
         edit.rotation = 0;
         edit.flipH = false;
         edit.flipV = false;
@@ -878,16 +1005,11 @@ export function createRasterTabController({
     }
 
     function onSourceImageLoaded() {
-        if (elements.saveResizedPngBtn) elements.saveResizedPngBtn.disabled = false;
-        if (elements.saveResizedJpgBtn) elements.saveResizedJpgBtn.disabled = false;
-        if (elements.saveResizedTgaBtn) elements.saveResizedTgaBtn.disabled = false;
-        const webpBtn = dom('save-resized-webp-btn');
-        if (webpBtn) webpBtn.disabled = false;
-
+        savedSignature = null;
         resetEditState();
         syncRasterEmptyState();
         refreshPreview();
-        updateExportScaleDisplay();
+        setExportScale(100);
     }
 
     function onTabActivated() {
@@ -899,6 +1021,9 @@ export function createRasterTabController({
     }
 
     function bindEvents() {
+        for (const [axis, input] of [['width', widthInput], ['height', heightInput]]) {
+            input?.addEventListener('input', () => resizeToPixels(axis, input));
+        }
         elements.resizeChips.forEach((chip) => {
             chip.addEventListener('click', () => {
                 const scale = parseInt(chip.dataset.scale, 10);
@@ -906,12 +1031,14 @@ export function createRasterTabController({
             });
         });
 
-        if (elements.applyCustomResizeBtn) {
-            elements.applyCustomResizeBtn.addEventListener('click', () => {
-                const val = parseInt(elements.resizeCustomInput.value, 10);
-                if (!isNaN(val)) setExportScale(val);
-            });
-        }
+        const percentage = elements.resizeCustomInput;
+        percentage?.addEventListener('input', () => {
+            if (!percentage.value || !percentage.validity.valid) {
+                setSizeError('Enter a percentage from 1 to 500, or choose a size above.');
+                return;
+            }
+            setExportScale(percentage.valueAsNumber, { keepPercentage: true });
+        });
 
         if (elements.saveResizedPngBtn) elements.saveResizedPngBtn.addEventListener('click', () => saveRaster('png'));
         if (elements.saveResizedJpgBtn) elements.saveResizedJpgBtn.addEventListener('click', () => saveRaster('jpg'));
@@ -934,9 +1061,14 @@ export function createRasterTabController({
         dom('raster-crop-toggle')?.addEventListener('click', () => setCropMode(!cropMode));
         dom('raster-crop-cancel')?.addEventListener('click', () => setCropMode(false));
         dom('raster-crop-apply')?.addEventListener('click', applyCrop);
+        dom('raster-crop-actions')?.addEventListener('keydown', onCropKey);
+        for (const button of document.querySelectorAll('#raster-crop-actions [data-crop-ratio]')) {
+            button.addEventListener('click', () => selectCropShape(button.dataset.cropRatio));
+        }
 
         const overlay = dom('raster-crop-overlay');
         if (overlay) {
+            overlay.addEventListener('keydown', onCropKey);
             overlay.addEventListener('pointerdown', onCropPointerDown);
             overlay.addEventListener('pointermove', onCropPointerMove);
             overlay.addEventListener('pointerup', onCropPointerUp);
@@ -968,19 +1100,11 @@ export function createRasterTabController({
             setAdjustments(DEFAULT_ADJUSTMENTS, { immediate: true });
         });
 
-        const preserveAlphaPng = dom('preserve-alpha-png');
-        const preserveAlphaTga = dom('preserve-alpha-tga');
-        const preserveAlphaWebp = dom('preserve-alpha-webp');
-        const alphaToggles = [preserveAlphaPng, preserveAlphaTga, preserveAlphaWebp].filter(Boolean);
-
-        alphaToggles.forEach((toggle) => {
-            toggle.checked = state.preserveAlpha;
-            toggle.addEventListener('change', () => {
-                // Unchanged semantics: the checkboxes drive one shared setting
-                // and any of them being on keeps alpha in the pipeline.
-                state.preserveAlpha = alphaToggles.some((other) => other.checked);
-                updateExportScaleDisplay();
-            });
+        const alpha = dom('preserve-alpha-png');
+        alpha.checked = state.preserveAlpha;
+        alpha.addEventListener('change', () => {
+            state.preserveAlpha = alpha.checked;
+            updateExportScaleDisplay();
         });
 
         syncAdjustmentUi();
@@ -989,11 +1113,11 @@ export function createRasterTabController({
     return {
         bindEvents,
         // Crop, transforms and adjustments live only in memory.
-        hasEdits: () => edit.rotation !== 0
+        hasEdits: () => cropMode || (getEditSignature() !== savedSignature && (edit.rotation !== 0
             || edit.flipH
             || edit.flipV
             || Boolean(edit.crop)
-            || !isNeutralAdjustments(edit.adjustments),
+            || !isNeutralAdjustments(edit.adjustments))),
         onSourceImageLoaded,
         onTabActivated,
         setExportScale,

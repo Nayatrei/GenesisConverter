@@ -71,6 +71,39 @@ async function renderLogoHtmlPreset(page) {
     await expect(page.locator('#logo-quality-indicator')).not.toHaveText('', { timeout: 60_000 });
 }
 
+for (const [path, prefix] of [['3d-obj', ''], ['logo', 'logo-']]) {
+    test(`${path} rebuilds same-size replacements even with unchanged trace options`, async ({ page }) => {
+        await page.goto('/' + path);
+        await waitForAppReady(page);
+        const source = page.locator('#source-image');
+        const preview = page.locator('#' + prefix + 'svg-preview');
+        const save = page.locator('#' + prefix + 'export-3mf-btn');
+        async function replace(markup) {
+            const previous = await source.getAttribute('src');
+            await page.locator('#file-input').setInputFiles(svgFile('same.svg', markup));
+            await expect.poll(async () => await source.getAttribute('src') !== previous).toBe(true);
+        }
+        async function ready() {
+            await expect(page.locator('#status-text')).toHaveText('Preview generated!');
+            await expect(save).toBeEnabled();
+            const url = await preview.getAttribute('src');
+            expect(Boolean(url)).toBe(true);
+            return url;
+        }
+        await replace(twoColorSvg());
+        const first = await ready();
+        await replace(fourColorSvg());
+        const second = await ready();
+        expect(second === first, 'The previous image must not be reused').toBe(false);
+        await replace('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="140"></svg>');
+        await expect(page.locator('#status-text')).toContainText(/transparent|opaque|visible/i);
+        await expect(save).toBeDisabled();
+        await expect(page.locator(prefix ? '#logo-bambu-open-btn' : '#svg-bambu-open-btn')).toBeDisabled();
+        await replace(twoColorSvg());
+        await ready();
+    });
+}
+
 test('importing on the 3D tab never feeds the Logo tab', async ({ page }) => {
     await useDesktopBambu(page);
     // Open the 3D tab directly so the Logo tab has never been activated and

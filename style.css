@@ -8271,12 +8271,14 @@ body.app-shell-v2 .pdf-review-summary-panel {
 
 body.app-shell-v2 .pdf-finish-preview-panel {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
 }
 
 body.app-shell-v2 .pdf-finish-preview-head {
     min-height: 3.35rem;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
@@ -8286,16 +8288,15 @@ body.app-shell-v2 .pdf-finish-preview-head {
 
 body.app-shell-v2 .pdf-finish-preview-head > div:first-child {
     min-width: 0;
+    flex: 1 1 15rem;
     display: grid;
     gap: 0.25rem;
 }
 
 body.app-shell-v2 .pdf-finish-preview-head strong {
-    overflow: hidden;
+    overflow-wrap: anywhere;
     color: var(--clay-text);
     font-size: 0.75rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
 body.app-shell-v2 .pdf-preview-pager {
@@ -8330,6 +8331,8 @@ body.app-shell-v2 .pdf-finish-paper {
 }
 
 body.app-shell-v2 .pdf-finish-paper > img {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
     object-fit: contain;
@@ -8354,42 +8357,33 @@ body.app-shell-v2 .pdf-live-overlay {
 }
 
 body.app-shell-v2 .pdf-live-signature {
-    color: var(--clay-accent-strong);
-    font-family: "Snell Roundhand", "Apple Chancery", cursive;
+    color: #1f4779;
+    font-family: "Snell Roundhand", "Apple Chancery", "Segoe Script", cursive;
     font-weight: 500;
-    transform: rotate(-5deg);
 }
 
 body.app-shell-v2 .pdf-live-stamp {
-    padding: 0.32rem 0.55rem;
-    border: 2px solid currentColor;
-    color: var(--clay-danger);
-    font-family: var(--bulk-mono-font, ui-monospace, monospace);
-    font-weight: 900;
-    letter-spacing: 0.11em;
-    transform: rotate(-7deg);
-}
-
-body.app-shell-v2 .pdf-live-stamp[data-position="center"] {
-    transform: rotate(-28deg);
+    color: #c2382e;
+    font-family: Helvetica, Arial, sans-serif;
+    font-weight: 700;
 }
 
 body.app-shell-v2 .pdf-live-number {
-    color: var(--clay-muted);
-    font-family: var(--bulk-mono-font, ui-monospace, monospace);
-    font-weight: 650;
+    color: #525763;
+    font-family: Helvetica, Arial, sans-serif;
+    font-weight: 400;
 }
 
 body.app-shell-v2 .pdf-live-overlay[data-position="bottom-left"] { left: 8%; bottom: 7%; }
 body.app-shell-v2 .pdf-live-overlay[data-position="bottom-center"] { left: 50%; bottom: 5%; transform: translateX(-50%); }
-body.app-shell-v2 .pdf-live-signature[data-position="bottom-center"] { transform: translateX(-50%) rotate(-5deg); }
 body.app-shell-v2 .pdf-live-overlay[data-position="bottom-right"] { right: 8%; bottom: 7%; }
 body.app-shell-v2 .pdf-live-overlay[data-position="top-right"] { right: 8%; top: 7%; }
 body.app-shell-v2 .pdf-live-overlay[data-position="center"] { left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-28deg); }
 
 body.app-shell-v2 .pdf-finish-inspector {
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
 }
 
 body.app-shell-v2 .pdf-finish-tool-tabs {
@@ -8425,6 +8419,7 @@ body.app-shell-v2 .pdf-finish-tool-tabs button:active {
 
 body.app-shell-v2 .pdf-finish-tool-panel {
     min-height: 0;
+    min-width: 0;
     overflow: auto;
     padding: 1rem;
     scrollbar-color: rgba(23, 112, 106, 0.28) transparent;
@@ -8488,9 +8483,9 @@ body.app-shell-v2 .pdf-tool-toggle span {
 }
 
 body.app-shell-v2 .pdf-tool-toggle input:checked + span {
-    border-color: rgba(23, 112, 106, 0.52);
-    background: rgba(23, 112, 106, 0.12);
-    color: color-mix(in srgb, var(--clay-accent-deep) 60%, white);
+    border-color: #18543d;
+    background: #18543d;
+    color: white;
 }
 
 body.app-shell-v2 .pdf-tool-toggle input:focus-visible + span {
@@ -8967,10 +8962,6 @@ body.app-shell-v2 .app-shell[data-active-case="pdf"] :is(
     }
 
     body.app-shell-v2 .pdf-form-grid {
-        grid-template-columns: 1fr;
-    }
-
-    body.app-shell-v2 .pdf-finish-tool-tabs {
         grid-template-columns: 1fr;
     }
 

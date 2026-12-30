@@ -19,7 +19,17 @@ for (const slug of [...Object.keys(pages), 'svg']) {
     const canonicalSlug = slug === 'svg' ? '3d-obj' : slug;
     const page = pages[canonicalSlug];
     const url = `${origin}/${canonicalSlug}`;
+    // Download, but don't execute, the entry modules during the release check.
+    // Only pages that actually open a 3D viewer should preload Three.
+    const modules = ['converter.js'];
+    if (canonicalSlug === '3d-obj' || canonicalSlug === 'logo') {
+        modules.push('three-setup.js', 'vendor/three/build/three.module.js',
+            'modules/tabs/svg-tab.js', 'modules/tabs/logo-tab.js');
+    }
+    const hints = modules.map(name =>
+        `<link rel="modulepreload" href="${name}?v=r-0000000000000000">`).join('\n    ');
     const head = `\n    <!-- SEO:start -->
+    ${hints}
     <title>${escape(page.title)}</title>
     <meta name="description" content="${escape(page.description)}">
     <link rel="canonical" href="${url}">

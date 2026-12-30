@@ -10,7 +10,7 @@ export const IMPORTABLE_IMAGE_EXTENSIONS = new Set([
 
 export const BULK_SUPPORTED_EXTENSIONS = IMPORTABLE_IMAGE_EXTENSIONS;
 
-export const IMPORTABLE_IMAGE_PROMPT = 'PNG, JPG, JPEG, WEBP, GIF, BMP, AVIF, HEIC, SVG, ICO, TIFF, and other browser-compatible image files';
+export const IMPORTABLE_IMAGE_PROMPT = 'PNG, JPG, WebP, HEIC, SVG and other pictures your browser can open';
 
 const IMAGE_EXTENSION_MIME_TYPES = {
     png: 'image/png',
@@ -47,6 +47,13 @@ export const RASTER_FORMAT_LABELS = {
 
 export const AUTO_WORKING_IMAGE_MAX_EDGE = 1024;
 export const AUTO_WORKING_IMAGE_MAX_PIXELS = 1_048_576;
+
+// Bound the backing store before allocating canvases or pixel buffers.
+export function isSafeRasterSize({ width, height }) {
+    return Number.isInteger(width) && Number.isInteger(height)
+        && width > 0 && height > 0 && width <= 16384 && height <= 16384
+        && width * height <= 32_000_000;
+}
 
 export function getScaledDimensions(dims, scale) {
     return {
@@ -144,15 +151,29 @@ export function getPreserveAlphaForFormat(format, preserveAlpha) {
     return supportsAlphaForFormat(format) ? !!preserveAlpha : false;
 }
 
-export function sanitizeFileComponent(value, fallback = 'image') {
-    const cleaned = String(value || '')
-        .normalize('NFC')
-        .replace(/\.[^/.]+$/, '')
+// Keep UTF-8 filenames extractable on common filesystems even with a layer
+// suffix, extension or collision counter. Never split a surrogate pair.
+export function fitFileStem(value, maxBytes = 220) {
+    const encoder = new TextEncoder();
+    if (encoder.encode(value).length <= maxBytes) return value;
+    let stem = '';
+    let count = 0;
+    for (const char of value) {
+        count += encoder.encode(char).length;
+        if (count > maxBytes) break;
+        stem += char;
+    }
+    return stem.trimEnd();
+}
+
+export function sanitizeFileComponent(value, fallback = 'image', { stripExtension = true } = {}) {
+    const raw = String(value || '').normalize('NFC');
+    const cleaned = (stripExtension ? raw.replace(/\.[^/.]+$/, '') : raw)
         .replace(/[\u0000-\u001f\u007f<>:"/\\|?*]+/g, '_')
         .replace(/\s+/g, ' ')
         .trim()
         .replace(/^[. ]+|[. ]+$/g, '');
-    return cleaned || fallback;
+    return fitFileStem(cleaned) || fallback;
 }
 
 export function getFileStem(name) {
@@ -247,53 +268,34 @@ export function pngToJpgDataUrl(pngDataUrl, quality = 0.92) {
     });
 }
 
-export function pngDataUrlToTgaBlob(pngDataUrl, includeAlpha) {
-    return new Promise((resolve, reject) => {
-        const img = new Image();
-        img.onload = () => {
-            const canvas = document.createElement('canvas');
-            canvas.width = img.width;
-            canvas.height = img.height;
-            const ctx = canvas.getContext('2d');
-            if (!includeAlpha) {
-                ctx.fillStyle = 'white';
-                ctx.fillRect(0, 0, canvas.width, canvas.height);
-            }
-            ctx.drawImage(img, 0, 0);
-            const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            const hasAlpha = includeAlpha;
+// Uncompressed, top-left TGA uses a fixed 18-byte header. Avoid making a
+// PNG, decoding it again and allocating a second full-sized copy of the TGA.
+export function tgaByteLength(width, height, alpha) {
+    return 18 + width * height * (alpha ? 4 : 3);
+}
 
-            const header = new Uint8Array(18);
-            header[2] = 2;
-            header[12] = width & 0xff;
-            header[13] = (width >> 8) & 0xff;
-            header[14] = height & 0xff;
-            header[15] = (height >> 8) & 0xff;
-            header[16] = hasAlpha ? 32 : 24;
-            header[17] = hasAlpha ? (8 | 0x20) : 0x20;
-
-            const pixelSize = hasAlpha ? 4 : 3;
-            const imageSize = width * height * pixelSize;
-            const pixels = new Uint8Array(imageSize);
-            for (let i = 0, p = 0; i < data.length; i += 4, p += pixelSize) {
-                const r = data[i];
-                const g = data[i + 1];
-                const b = data[i + 2];
-                const a = data[i + 3];
-                pixels[p] = b;
-                pixels[p + 1] = g;
-                pixels[p + 2] = r;
-                if (hasAlpha) pixels[p + 3] = a;
-            }
-
-            const tgaData = new Uint8Array(header.length + pixels.length);
-            tgaData.set(header, 0);
-            tgaData.set(pixels, header.length);
-            resolve(new Blob([tgaData], { type: 'image/x-tga' }));
-        };
-        img.onerror = reject;
-        img.src = pngDataUrl;
-    });
+function canvasToTgaBlob(canvas, alpha) {
+    const { width, height } = canvas;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx || width > 65535 || height > 65535) throw new Error('Choose a smaller image for TGA.');
+    const output = new Uint8Array(tgaByteLength(width, height, alpha));
+    const header = new DataView(output.buffer);
+    output[2] = 2;
+    header.setUint16(12, width, true);
+    header.setUint16(14, height, true);
+    output[16] = alpha ? 32 : 24;
+    output[17] = alpha ? 0x28 : 0x20;
+    let p = 18;
+    for (let y = 0; y < height; y += 256) {
+        const { data } = ctx.getImageData(0, y, width, Math.min(256, height - y));
+        for (let i = 0; i < data.length; i += 4) {
+            output[p++] = data[i + 2];
+            output[p++] = data[i + 1];
+            output[p++] = data[i];
+            if (alpha) output[p++] = data[i + 3];
+        }
+    }
+    return new Blob([output], { type: 'image/x-tga' });
 }
 
 export function createRasterCanvasFromSource(source, target, preserveAlpha) {
@@ -330,10 +332,38 @@ export function createRasterCanvasFromSource(source, target, preserveAlpha) {
     return canvas;
 }
 
+let nativeWebp;
+export function canEncodeWebpNatively() {
+    if (nativeWebp === undefined) {
+        const probe = document.createElement('canvas');
+        probe.width = probe.height = 1;
+        nativeWebp = probe.toDataURL('image/webp').startsWith('data:image/webp');
+    }
+    return nativeWebp;
+}
+
+async function encodeLocalWebp(canvas, quality) {
+    try {
+        const { encodeWebp } = await import('./shared/webp.js?v=r-98cf678db3f60f95');
+        return await encodeWebp(canvas, quality);
+    } catch {
+        throw new Error('Could not save WebP. Try a smaller picture, or choose PNG instead.');
+    }
+}
+
 export function canvasToBlobAsync(canvas, mimeType, quality) {
+    if (mimeType === 'image/webp') {
+        // WebP reserves 14 bits per side; a 16,384px PNG is still valid.
+        if (!isSafeRasterSize(canvas) || Math.max(canvas.width, canvas.height) > 16383) {
+            return Promise.reject(new Error('This picture is too large for WebP. Choose PNG or reduce the size.'));
+        }
+        if (!canEncodeWebpNatively()) return encodeLocalWebp(canvas, quality);
+    }
     return new Promise((resolve, reject) => {
         canvas.toBlob((blob) => {
-            if (blob) {
+            if (mimeType === 'image/webp' && blob?.type !== mimeType) {
+                resolve(encodeLocalWebp(canvas, quality));
+            } else if (blob) {
                 resolve(blob);
             } else {
                 reject(new Error(`Failed to render ${mimeType} blob.`));
@@ -351,8 +381,7 @@ export async function exportCanvasToRasterBlob(canvas, format, preserveAlpha) {
         return canvasToBlobAsync(canvas, getRasterMimeType(format), 0.92);
     }
 
-    const pngDataUrl = canvas.toDataURL('image/png');
-    return pngDataUrlToTgaBlob(pngDataUrl, preserveAlpha);
+    return canvasToTgaBlob(canvas, preserveAlpha);
 }
 
 export async function renderRasterBlobFromSource(source, target, format, preserveAlpha) {
@@ -372,7 +401,7 @@ export function estimateSizeBytes(width, height, format, alpha) {
     let factor = 1;
     if (format === 'png') factor = 0.45;
     if (format === 'jpg') factor = 0.16;
-    if (format === 'tga') factor = 1.0;
+    if (format === 'tga') return tgaByteLength(width, height, alpha);
     return Math.max(1, Math.round(rawBytes * factor));
 }
 

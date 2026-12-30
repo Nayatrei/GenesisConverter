@@ -1,13 +1,17 @@
 const fs = require('fs');
 const { test, expect } = require('@playwright/test');
-const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
+const { PDFDocument, StandardFonts, degrees, rgb } = require('pdf-lib');
 
 async function buildPdfBuffer(label, pageSizes) {
     const pdfDoc = await PDFDocument.create();
     const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
 
-    pageSizes.forEach(([width, height], index) => {
+    pageSizes.forEach(([width, height, rotation = 0], index) => {
         const page = pdfDoc.addPage([width, height]);
+        if (rotation) {
+            page.setRotation(degrees(rotation));
+            page.setCropBox(18, 12, width - 24, height - 40);
+        }
         page.drawText(`${label} page ${index + 1}`, {
             x: 24,
             y: height - 44,
@@ -126,6 +130,16 @@ test('PDF combine can jump to export and back without changing the document or o
     await page.locator('[data-pdf-task="pdf-images"]').click();
     await expect(shortcut).toBeHidden();
     await expect(destination).toBeHidden();
+    const imageJump = page.getByRole('link', { name: 'Go to image settings' });
+    await imageJump.click();
+    await expect(page.getByRole('heading', { name: 'Export pages as images' })).toBeFocused();
+    await expect(outputName).toBeVisible();
+    await expect(outputName).toHaveValue('combined');
+    await page.getByRole('link', { name: 'Back to selected pages' }).click();
+    await expect(imageJump).toBeFocused();
+    await page.locator('[data-pdf-task="combine"]').click();
+    await expect(outputName).toHaveValue('combined.pdf');
+    await expect(page.locator('#pdf-page-count')).toHaveText('3');
 });
 
 test('tab slugs support direct visits and browser history', async ({ page }) => {
@@ -150,9 +164,71 @@ test('Bambu 3D clean URL opens the named 3D entrypoint', async ({ page }) => {
     await expect(page.locator('.segmented-control-tab[data-tab="svg"]')).toHaveClass(/active/);
 });
 
-test('PDF guided finish arranges, rotates, finishes, reviews, and downloads output', async ({ page }) => {
+test('a long PDF can preview, select, rotate and export pages past the first 60', async ({ page }) => {
+    const pages = Array.from({ length: 62 }, (_, i) => [400 + i, 220]);
+    await page.goto('/pdf');
+    await addPdfFiles(page, [{ name: 'book.pdf', mimeType: 'application/pdf', buffer: await buildPdfBuffer('book', pages) }]);
+    await expect(page.locator('.pdf-thumb')).toHaveCount(6);
+    const jump = page.getByRole('spinbutton', { name: 'Go to page' });
+    await jump.fill('61');
+    await jump.press('Enter');
+    await expect(page.locator('.pdf-thumb')).toHaveCount(2);
+    const lastPair = page.locator('.pdf-thumb[data-page="60"]');
+    await expect(lastPair.locator('img')).toBeVisible();
+    await page.locator('#pdf-clear-btn').click();
+    await lastPair.locator('.pdf-thumb-toggle').press('Enter');
+    await expect(lastPair.locator('.pdf-thumb-toggle')).toBeFocused();
+    await expect(page.locator('#pdf-page-count')).toHaveText('1');
+    await page.locator('#pdf-rotate-right-btn').click();
+    await expect.poll(() => lastPair.locator('img').evaluateAll(imgs =>
+        imgs[0]?.naturalHeight > imgs[0]?.naturalWidth)).toBe(true);
+    await page.locator('#pdf-next-btn').click();
+    await expect(page.locator('#pdf-finish-preview-image')).toBeVisible();
+    const paper = await page.locator('.pdf-finish-paper').boundingBox();
+    expect(paper.width / paper.height).toBeCloseTo(220 / 460, 2);
+    await expect(page.locator('#pdf-finish-page-label')).toContainText('page 61');
+    const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#pdf-merge-btn').click()]);
+    const doc = await PDFDocument.load(fs.readFileSync(await download.path()));
+    expect(doc.getPageCount()).toBe(1);
+    expect(doc.getPage(0).getWidth()).toBe(460);
+    expect(doc.getPage(0).getRotation().angle).toBe(90);
+});
+
+test('signing a page stays put while browsing, and removing it does not sign the next file', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto('/pdf');
+    await page.getByRole('button', { name: 'Try an example' }).click();
+    await page.locator('#pdf-next-btn').click();
+    const preview = page.locator('#pdf-finish-signature-preview');
+    const name = page.locator('#pdf-signature-text');
+    await name.fill('Milo');
+    await expect(preview).toBeVisible();
+    await expect(page.getByRole('switch', { name: 'Add signature' })).toBeChecked();
+    const layout = page.locator('.pdf-finish-preview-panel');
+    expect(await layout.evaluate(panel => panel.scrollWidth - panel.clientWidth)).toBeLessThan(2);
+    await page.locator('#pdf-finish-next-btn').click();
+    await expect(page.locator('#pdf-signature-apply-to option:checked')).toHaveText('Page 1');
+    await expect(preview).toBeHidden();
+    await page.getByRole('tab', { name: 'Signature' }).press('ArrowRight');
+    await expect(page.getByRole('tab', { name: 'Stamp' })).toBeFocused();
+    await page.locator('#pdf-next-btn').click();
+    await expect(page.locator('#pdf-review-summary')).toContainText('Milo · page 1');
+    const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#pdf-merge-btn').click()]);
+    const output = await PDFDocument.load(fs.readFileSync(await download.path()));
+    // Each example has one background image. Only the first should also have a signature.
+    expect(output.getPages().map(sheet => sheet.node.normalizedEntries().XObject.keys().length)).toEqual([2, 1]);
+    await page.locator('#pdf-back-btn').click();
+    await page.locator('#pdf-back-btn').click();
+    const remove = page.locator('.pdf-file-row [data-action="remove"]');
+    await remove.first().click();
+    await expect(page.locator('#pdf-signature-enabled')).not.toBeChecked();
+    await remove.first().click();
+    await expect(name).toHaveValue('');
+});
+
+test('PDF guided finish arranges, rotates, finishes, reviews, and downloads output', async ({ page, browserName }) => {
     const alphaPdf = await buildPdfBuffer('alpha', [[210, 211], [220, 221]]);
-    const betaPdf = await buildPdfBuffer('beta', [[310, 311], [320, 321], [330, 331]]);
+    const betaPdf = await buildPdfBuffer('beta', [[310, 311, 180], [320, 321], [330, 331, 270]]);
 
     await page.goto('/3d-obj');
     await page.locator('.segmented-control-tab[data-tab="pdf"]').click();
@@ -173,11 +249,15 @@ test('PDF guided finish arranges, rotates, finishes, reviews, and downloads outp
     await expect(page.locator('#pdf-page-count')).toHaveText('5');
     await expect(page.locator('#pdf-merge-btn')).toBeEnabled();
 
-    await rowFor(page, 'alpha.pdf').locator('.pdf-range-input').fill('9');
+    const range = page.getByRole('textbox', { name: 'Keep pages from alpha.pdf' });
+    await range.fill('9');
+    await expect(range).toHaveAttribute('aria-invalid', 'true');
+    await expect(range).toHaveAccessibleDescription(/between 1 and 2/);
     await expect(rowFor(page, 'alpha.pdf').locator('.pdf-row-error')).toContainText('between 1 and 2');
     await expect(page.locator('#pdf-merge-btn')).toBeDisabled();
 
-    await rowFor(page, 'alpha.pdf').locator('.pdf-range-input').fill('2,1');
+    await range.fill('2,1');
+    await expect(range).toHaveAttribute('aria-invalid', 'false');
     await expect(rowFor(page, 'alpha.pdf').locator('.pdf-row-error')).toBeHidden();
     await expect(page.locator('#pdf-merge-btn')).toBeEnabled();
 
@@ -188,7 +268,8 @@ test('PDF guided finish arranges, rotates, finishes, reviews, and downloads outp
     await alphaPreview.locator('.pdf-thumb[data-page="0"] .pdf-thumb-preview').click();
     await page.locator('#pdf-rotate-right-btn').click();
 
-    await rowFor(page, 'beta.pdf').locator('[data-action="move-up"]').click();
+    await rowFor(page, 'beta.pdf').locator('[data-action="move-up"]').focus();
+    await page.keyboard.press('Enter');
     await expect(rowFor(page, 'beta.pdf').locator('.pdf-range-input')).toBeFocused();
     await page.locator('#pdf-output-name').fill('combined-check.pdf');
 
@@ -196,7 +277,7 @@ test('PDF guided finish arranges, rotates, finishes, reviews, and downloads outp
     await page.keyboard.press('Enter');
     await expect(page.locator('#pdf-step-finish')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Finishing tools' })).toBeFocused();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab');
     await expect(page.getByRole('tab', { name: 'Signature' })).toBeFocused();
     await expect(page.locator('#pdf-finish-page-label')).toContainText('Output');
 
@@ -243,11 +324,12 @@ test('PDF guided finish arranges, rotates, finishes, reviews, and downloads outp
         [220, 221],
         [210, 211]
     ]);
-    expect(rotations).toEqual([0, 0, 0, 90]);
+    expect(rotations).toEqual([180, 270, 0, 90]);
 
     const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
     const renderedDocument = await pdfjs.getDocument({
         data: new Uint8Array(fs.readFileSync(downloadPath)),
+        standardFontDataUrl: require('node:path').resolve(__dirname, '../vendor/pdfjs/standard_fonts') + '/',
         isEvalSupported: false,
         disableWorker: true
     }).promise;
@@ -255,6 +337,20 @@ test('PDF guided finish arranges, rotates, finishes, reviews, and downloads outp
     for (let pageNumber = 1; pageNumber <= renderedDocument.numPages; pageNumber += 1) {
         const pdfPage = await renderedDocument.getPage(pageNumber);
         const text = await pdfPage.getTextContent();
+        const label = text.items.find((item) => item.str?.startsWith('Page '));
+        const viewport = pdfPage.getViewport({ scale: 1 });
+        const [a, b, , , x, y] = pdfjs.Util.transform(viewport.transform, label.transform);
+        expect(a).toBeGreaterThan(0);
+        expect(b).toBeCloseTo(0, 4);
+        expect(y).toBeGreaterThan(viewport.height * 0.7);
+        // PDF.js and the writer use slightly different Helvetica kerning.
+        expect(Math.abs(x + label.width / 2 - viewport.width / 2)).toBeLessThan(0.5);
+        const stamp = text.items.find((item) => item.str?.includes('APPROVED'));
+        const [, slope, , , sx, sy] = pdfjs.Util.transform(viewport.transform, stamp.transform);
+        expect(slope).toBeCloseTo(0, 4);
+        expect(sx).toBeGreaterThan(viewport.width / 2);
+        expect(sx + stamp.width).toBeLessThan(viewport.width);
+        expect(sy).toBeLessThan(viewport.height / 3);
         extractedText.push(text.items.map((item) => item.str).join(' '));
     }
     await renderedDocument.destroy();

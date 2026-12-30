@@ -199,3 +199,33 @@ test('print validation rejects models taller than the selected printer', async (
     expect(result.ok).toBe(false);
     expect(result.errors.join(' ')).toContain('exceeds the Bambu A1 mini height');
 });
+
+test('print masks keep diagonal islands connected and holes open without overwriting the source', async ({ page }) => {
+    const result = await page.evaluate(async () => {
+        const { analyzeMaskComponents, traceMaskDataToShapeSet, splitMaskByPrintability } =
+            await import('/modules/shared/print-geometry.js?v=test');
+        const maskSpace = { width: 32, height: 24, pixelsPerUnit: 1, originX: 0, originY: 0 };
+        const maskData = new Uint8Array(32 * 24);
+        // A 20×20 ring with a 10×10 hole and two touching diagonal dots outside it.
+        for (let y = 2; y < 22; y++) for (let x = 2; x < 22; x++) {
+            if (x < 7 || x >= 17 || y < 7 || y >= 17) maskData[y * 32 + x] = 1;
+        }
+        maskData[25] = maskData[32 + 26] = 1;
+        const before = maskData.slice();
+        const components = analyzeMaskComponents(maskSpace, maskData);
+        const { keptMask, absorbedMask } = splitMaskByPrintability(maskSpace, maskData, {
+            minAreaPx: 5, featureProbeRadiusPx: 0, collectIndices: false
+        });
+        const trace = traceMaskDataToShapeSet({
+            maskSpace, maskData: keptMask, tracer: window.ImageTracer, options: {}, SVGLoader: window.SVGLoader
+        });
+        return {
+            components: components.map(c => [c.areaPx, c.indices.length]),
+            removed: absorbedMask.filter(Boolean).length,
+            kept: keptMask.filter(Boolean).length,
+            holes: trace.shapes.map(shape => shape.holes.length),
+            unchanged: maskData.every((value, i) => value === before[i])
+        };
+    });
+    expect(result).toEqual({ components: [[2, 2], [300, 300]], removed: 2, kept: 300, holes: [1], unchanged: true });
+});

@@ -35,13 +35,13 @@
                                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                             <rect x="4" y="5" width="16" height="14" rx="2"/>
                                         </svg>
-                                        <span>Rect</span>
+                                        <span>Box</span>
                                     </button>
                                     <button type="button" class="annotate-tool" data-annotate-tool="ellipse" title="Ellipse">
                                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                             <ellipse cx="12" cy="12" rx="8" ry="6"/>
                                         </svg>
-                                        <span>Ellipse</span>
+                                        <span>Oval</span>
                                     </button>
                                     <button type="button" class="annotate-tool" data-annotate-tool="text" title="Text — click the canvas to place">
                                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -83,6 +83,7 @@
                                         <span>Clear</span>
                                     </button>
                                 </div>
+                                <a class="folio-jump-export" href="#annotate-download-footer">Save a copy</a>
                             </div>
 
                             <!-- ② Options bar -->
@@ -92,7 +93,7 @@
                                     <input type="color" id="annotate-stroke-color" class="annotate-color" value="#ff3b30">
                                 </div>
                                 <div class="annotate-option" data-annotate-option="stroke">
-                                    <label class="annotate-option-label" for="annotate-stroke-width">Stroke</label>
+                                    <label class="annotate-option-label" for="annotate-stroke-width">Line width</label>
                                     <input type="range" id="annotate-stroke-width" min="1" max="40" step="1" value="6">
                                     <span id="annotate-stroke-width-value" class="annotate-option-value">6</span>
                                 </div>
@@ -138,7 +139,7 @@
                             <div class="annotate-stage">
                                 <div class="annotate-canvas-frame" id="annotate-canvas-frame">
                                     <canvas id="annotate-canvas" class="annotate-canvas" aria-label="Image annotation canvas" aria-describedby="annotate-hint"></canvas>
-                                    <input type="text" id="annotate-text-input" class="annotate-text-input hidden" placeholder="Type, then press Enter" autocomplete="off" spellcheck="false">
+                                    <input type="text" id="annotate-text-input" class="annotate-text-input hidden" aria-label="Text on picture" placeholder="Type, then press Enter" enterkeyhint="done" autocomplete="off" spellcheck="false">
                                 </div>
                                 <div class="annotate-status-row">
                                     <span id="annotate-hint" class="annotate-hint">Drag on the image to draw. Undo with Cmd/Ctrl+Z.</span>
@@ -146,38 +147,37 @@
                                 </div>
                             </div>
 
+                            <footer id="annotate-download-footer" data-tab-footer="annotate" class="hidden annotate-dl-footer annotate-v2" tabindex="-1" aria-label="Save marked picture">
+                                <div class="annotate-dl-grid">
+                                    <div class="annotate-dl-item">
+                                        <button id="annotate-save-jpg-btn" class="annotate-dl-btn btn-secondary" disabled>
+                                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
+                                            </svg>
+                                            Save as JPG
+                                        </button>
+                                        <span class="annotate-dl-hint">Photos with a white background</span>
+                                    </div>
+                                    <div class="annotate-dl-item annotate-dl-featured">
+                                        <button id="annotate-save-png-btn" class="annotate-dl-btn btn-primary" disabled>
+                                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
+                                            </svg>
+                                            Save as PNG
+                                        </button>
+                                        <span class="annotate-dl-hint">Keep sharp lines and transparency</span>
+                                    </div>
+                                    <div class="annotate-dl-item">
+                                        <button id="annotate-save-webp-btn" class="annotate-dl-btn btn-secondary" disabled>
+                                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
+                                            </svg>
+                                            Save as WEBP
+                                        </button>
+                                        <span class="annotate-dl-hint">Images for the web</span>
+                                    </div>
+                                </div>
+                                <p id="annotate-export-note" class="annotate-export-note">Exports at the full source resolution.</p>
+                            </footer>
                         </div><!-- end annotate-content -->
                     </div><!-- end tab-annotate -->
-
-<footer id="annotate-download-footer" data-tab-footer="annotate" class="hidden annotate-dl-footer annotate-v2">
-    <div class="annotate-dl-grid">
-        <div class="annotate-dl-item">
-            <button id="annotate-save-jpg-btn" class="annotate-dl-btn btn-secondary" disabled>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
-                </svg>
-                Save as JPG
-            </button>
-            <span class="annotate-dl-hint">Smallest · White background</span>
-        </div>
-        <div class="annotate-dl-item annotate-dl-featured">
-            <button id="annotate-save-png-btn" class="annotate-dl-btn btn-primary" disabled>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
-                </svg>
-                Save as PNG
-            </button>
-            <span class="annotate-dl-hint">Lossless · Keeps alpha</span>
-        </div>
-        <div class="annotate-dl-item">
-            <button id="annotate-save-webp-btn" class="annotate-dl-btn btn-secondary" disabled>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
-                </svg>
-                Save as WEBP
-            </button>
-            <span class="annotate-dl-hint">Small · Modern browsers</span>
-        </div>
-    </div>
-    <p id="annotate-export-note" class="annotate-export-note">Exports at the full source resolution.</p>
-</footer>

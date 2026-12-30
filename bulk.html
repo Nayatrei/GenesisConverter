@@ -6,29 +6,27 @@
     <meta name="genesis-id-origin" content="https://id.genesisframeworks.com">
     <meta name="genesis-id-app-id" content="genesis-editor">
     <meta name="genesis-id-callback-path" content="/auth/callback/">
-    <meta name="theme-color" content="#0b0b10">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
-    <script type="module" src="app-bootstrap.js?v=r-14bc2f09ca369715"></script>
-    <script src="genesis-id.js?v=r-14bc2f09ca369715" defer></script>
-    <link id="app-stylesheet" rel="stylesheet" href="style.css?v=r-14bc2f09ca369715">
-    <link id="annotate-stylesheet" rel="stylesheet" href="annotate.css?v=r-14bc2f09ca369715">
-    <link rel="stylesheet" href="genesis-id.css?v=r-14bc2f09ca369715">
-    <link id="stage-stylesheet" rel="stylesheet" href="stage-theme.css?v=r-14bc2f09ca369715">
-    <link id="folio-stylesheet" rel="stylesheet" href="folio.css?v=r-14bc2f09ca369715">
-<script src="/site-chrome.js?v=r-14bc2f09ca369715" defer></script>
+    <meta name="theme-color" content="#141210">
+    <script type="module" src="app-bootstrap.js?v=r-98cf678db3f60f95"></script>
+    <script src="genesis-id.js?v=r-98cf678db3f60f95" defer></script>
+    <link id="app-stylesheet" rel="stylesheet" href="style.css?v=r-98cf678db3f60f95">
+    <link id="annotate-stylesheet" rel="stylesheet" href="annotate.css?v=r-98cf678db3f60f95">
+    <link rel="stylesheet" href="genesis-id.css?v=r-98cf678db3f60f95">
+    <link id="stage-stylesheet" rel="stylesheet" href="stage-theme.css?v=r-98cf678db3f60f95">
+    <link id="folio-stylesheet" rel="stylesheet" href="folio.css?v=r-98cf678db3f60f95">
+<script src="/site-chrome.js?v=r-98cf678db3f60f95" defer></script>
 
     <!-- SEO:start -->
-    <title>Batch Image Converter &amp; Resizer | Genesis Image Tools</title>
-    <meta name="description" content="Convert and resize multiple images in your browser. Prepare a batch of image exports with Genesis Image Tools, without signing in.">
+    <link rel="modulepreload" href="converter.js?v=r-98cf678db3f60f95">
+    <title>Bulk: Resize Many Pictures | Genesis Editor</title>
+    <meta name="description" content="Choose several pictures or a folder. Resize or convert them together and download one ZIP file.">
     <link rel="canonical" href="https://editor.genesisframeworks.com/bulk">
-    <meta property="og:title" content="Batch Image Converter &amp; Resizer | Genesis Image Tools">
-    <meta property="og:description" content="Convert and resize multiple images in your browser. Prepare a batch of image exports with Genesis Image Tools, without signing in.">
+    <meta property="og:title" content="Bulk: Resize Many Pictures | Genesis Editor">
+    <meta property="og:description" content="Choose several pictures or a folder. Resize or convert them together and download one ZIP file.">
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://editor.genesisframeworks.com/bulk">
     <meta property="og:image" content="https://editor.genesisframeworks.com/icon-512.png?v=brand-f7912cbe3dbcde5e">
-    <script type="application/json" id="seo-pages">{"3d-obj":{"title":"Image to STL & Layered 3D Converter | Genesis Image Tools","description":"Turn flat PNG and JPG artwork into layered 3D models in your browser. Preview print dimensions and export per-layer STL, OBJ or Bambu 3MF files."},"logo":{"title":"Logo to 3D & Bambu 3MF Converter | Genesis Image Tools","description":"Build layered 3D logos from images, SVG or text presets. Check model size and filament layers, then export a Bambu 3MF project or per-layer STL files."},"raster":{"title":"Resize & Convert Images Online | Genesis Image Tools","description":"Resize and convert images in your browser. Open PNG, JPG, WebP or HEIC images, adjust your image and download the result without signing in."},"bulk":{"title":"Batch Image Converter & Resizer | Genesis Image Tools","description":"Convert and resize multiple images in your browser. Prepare a batch of image exports with Genesis Image Tools, without signing in."},"pdf":{"title":"Compress & Convert PDFs | Genesis Image Tools","description":"Make a smaller PDF copy, combine pages, save PDF pages as images, or turn images into a PDF. Private browser tools with no upload or sign-in."},"annotate":{"title":"Annotate Images Online | Genesis Image Tools","description":"Open an image and add annotations in your browser. Mark up screenshots and visual feedback with Genesis Image Tools, without signing in."}}</script>
+    <script type="application/json" id="seo-pages">{"3d-obj":{"title":"Bambu 3D: Image to 3MF, STL or OBJ | Genesis Editor","description":"Turn a drawing into a 3D print. Preview the layers and save a Bambu 3MF, an OBJ with colors or STL files."},"logo":{"title":"Logo: Make a 3D Name or Badge | Genesis Editor","description":"Type a name or open a logo. Choose the colors and save a 3MF project or STL files for printing."},"raster":{"title":"Raster: Crop, Resize & Convert a Photo | Genesis Editor","description":"Open a picture, crop it or set an exact size. Save a PNG, JPG, WebP or TGA copy without changing your original."},"bulk":{"title":"Bulk: Resize Many Pictures | Genesis Editor","description":"Choose several pictures or a folder. Resize or convert them together and download one ZIP file."},"pdf":{"title":"PDF: Compress, Combine & Convert | Genesis Editor","description":"Make PDFs smaller, combine pages, convert between images and PDF, or read text from a scan. Work on your device."},"annotate":{"title":"Annotate: Draw & Write on a Photo | Genesis Editor","description":"Add arrows, labels or a drawing to a picture. Undo changes and save a new copy without changing the original."}}</script>
     <!-- SEO:end -->
     <!-- BRAND-ICONS:start -->
     <link rel="icon" type="image/x-icon" sizes="16x16 24x24 32x32 48x48 64x64 128x128 256x256" href="/favicon.ico?v=brand-f7912cbe3dbcde5e">
@@ -54,14 +52,14 @@
         <div class="workspace-toolbar-group">
             <nav class="segmented-control-container" aria-label="Main navigation">
                 <div class="segmented-control">
-                    <a class="stage-nav-link" href="/" data-nav-id="home">Home</a>
-                    <a class="stage-nav-link segmented-control-tab export-tab" href="/3d-obj" data-tab="svg"><span class="workspace-tab-title">Bambu 3D</span></a>
-                    <a class="stage-nav-link segmented-control-tab export-tab" href="/logo" data-tab="logo"><span class="workspace-tab-title">Logo</span></a>
-                    <a class="stage-nav-link segmented-control-tab export-tab" href="/raster" data-tab="raster"><span class="workspace-tab-title">Raster</span></a>
-                    <a class="stage-nav-link segmented-control-tab export-tab" href="/bulk" data-tab="bulk"><span class="workspace-tab-title">Bulk</span></a>
-                    <a class="stage-nav-link segmented-control-tab export-tab" href="/pdf" data-tab="pdf"><span class="workspace-tab-title">PDF</span></a>
-                    <a class="stage-nav-link segmented-control-tab export-tab" href="/annotate" data-tab="annotate"><span class="workspace-tab-title">Annotate</span></a>
-                    <a class="stage-nav-link" href="/guides/" data-nav-id="guides">Guides</a>
+                    <a class="stage-nav-link" href="/" aria-label="Home" title="All tools" data-nav-id="home">Home</a>
+                    <a class="stage-nav-link segmented-control-tab export-tab" href="/3d-obj" aria-label="Bambu 3D" title="Print a picture" data-tab="svg"><span class="workspace-tab-title">Bambu 3D</span></a>
+                    <a class="stage-nav-link segmented-control-tab export-tab" href="/logo" aria-label="Logo" title="Make a 3D name" data-tab="logo"><span class="workspace-tab-title">Logo</span></a>
+                    <a class="stage-nav-link segmented-control-tab export-tab" href="/raster" aria-label="Raster" title="Edit one photo" data-tab="raster"><span class="workspace-tab-title">Raster</span></a>
+                    <a class="stage-nav-link segmented-control-tab export-tab" href="/bulk" aria-label="Bulk" title="Resize photos" data-tab="bulk"><span class="workspace-tab-title">Bulk</span></a>
+                    <a class="stage-nav-link segmented-control-tab export-tab" href="/pdf" aria-label="PDF" title="Shrink or combine" data-tab="pdf"><span class="workspace-tab-title">PDF</span></a>
+                    <a class="stage-nav-link segmented-control-tab export-tab" href="/annotate" aria-label="Annotate" title="Draw or write" data-tab="annotate"><span class="workspace-tab-title">Annotate</span></a>
+                    <a class="stage-nav-link" href="/guides/" aria-label="Guides" title="Step by step" data-nav-id="guides">Guides</a>
                 </div>
             </nav>
         </div>
@@ -70,7 +68,7 @@
 </header>
 <!-- HEADER:end -->
     <section id="tab-case-strip" class="tab-case-strip stage-intro" data-case="svg" aria-live="polite" aria-label="Current tool">
-        <div class="tab-case-strip-body"><span class="tab-case-strip-eyebrow" data-case-chapter>Chapter 01</span><h1 class="tab-case-strip-title" data-case-title tabindex="-1">Bambu 3D</h1><p class="tab-case-strip-desc" data-case-desc>Turn an image into printable color layers for Bambu Studio.</p></div>
+        <div class="tab-case-strip-body"><span class="tab-case-strip-eyebrow" data-case-chapter></span><h1 class="tab-case-strip-title" data-case-title tabindex="-1">Genesis Editor</h1><p class="tab-case-strip-desc" data-case-desc></p></div>
         <span class="stage-privacy">Local conversion<br>No sign-in required</span><span class="tab-case-strip-badge" data-case-badge>Bambu 3D</span>
     </section>
 
@@ -84,8 +82,17 @@
             </div>
             <div id="loader-progress-meta" class="loader-progress-meta">0%</div>
         </div>
+        <button id="cancel-image-import" type="button" hidden>Cancel</button>
     </div>
 
+    <dialog id="replace-picture" aria-labelledby="replace-picture-title" aria-describedby="replace-picture-detail">
+        <h2 id="replace-picture-title">Replace this picture?</h2>
+        <p id="replace-picture-detail"></p>
+        <form method="dialog">
+            <button type="submit" value="keep" class="btn-primary" autofocus>Keep editing</button>
+            <button type="submit" value="replace" class="btn-secondary">Replace picture</button>
+        </form>
+    </dialog>
     <div class="app-shell">
         <!-- Bound once, then mounted into the main workflow by stage-layout.js. -->
         <div id="stage-control-source" hidden>
@@ -112,15 +119,19 @@
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <rect x="3" y="3" width="18" height="18" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6M15 8h.01"/>
                                 </svg>
-                                <p>Drag and drop an image here</p>
+                                <p>Drop a picture here or paste a copied image.</p>
                             </div>
                             <button id="import-btn" class="w-full btn-primary font-semibold py-2 px-4 rounded-md mb-2">
                                 <span id="import-btn-label">Import From Device</span>
                                 <span class="folio-replace-image-label">Replace image</span>
                             </button>
+                            <button type="button" id="try-image" class="btn-secondary">Try an example</button>
+                            <button type="button" id="choose-folder" class="btn-secondary">Choose folder</button>
+                            <input type="file" id="bulk-files-input" class="hidden" multiple accept="image/*,.heic,.heif,.hif">
                             <input type="file" id="file-input" accept="image/*,.heic,.heif,.hif" class="hidden">
                             <input type="file" id="bulk-folder-input" class="hidden" webkitdirectory directory multiple accept="image/*,.png,.jpg,.jpeg,.jfif,.webp,.gif,.bmp,.avif,.svg,.ico,.tif,.tiff">
                             <p id="import-mode-copy" class="text-xs text-gray-400 mt-2">Choose a single image from your device or paste a direct image URL. Supported imports: PNG, JPG, JPEG, HEIC, WEBP, GIF, BMP, AVIF, SVG, ICO, TIFF, and other browser-compatible image files.</p>
+                            <button id="toggle-image-url" class="btn-secondary" type="button" aria-controls="import-url-shell" aria-expanded="false">Use a link</button>
                             <div id="import-url-shell" data-case-section="import-url">
                                 <p id="import-url-divider" class="text-xs text-gray-500 my-2">OR</p>
                                 <div class="flex">
@@ -616,7 +627,7 @@
                         </div>
 
                         <div id="bulk-original-view" class="hidden" data-case-section="original-folder">
-                            <details class="stage-source-files"><summary>Source files &amp; original information</summary>
+                            <details class="stage-source-files"><summary>Original photos</summary>
                             <div class="flex justify-between items-center mb-3 original-image-header">
                                 <div>
                                     <h3 class="font-semibold text-gray-200" style="font-size: clamp(0.875rem, 1.5vw, 1rem);">Original Images</h3>
@@ -650,10 +661,8 @@
 
                 <div id="footer-svg-slot"></div>
                 <div id="footer-logo-slot"></div>
-                <div id="footer-raster-slot"></div>
                 <div id="footer-bulk-slot"></div>
                 <div id="footer-pdf-slot"></div>
-                <div id="footer-annotate-slot"></div>
 
             </div><!-- Close main-content -->
         </main>
@@ -679,7 +688,7 @@
                     <li><a href="https://genesisframeworks.com/" target="_blank" rel="noopener noreferrer" class="brand-footer-link">Genesis Frameworks</a></li>
                     <li><a href="https://genesischat.online/" target="_blank" rel="noopener noreferrer" class="brand-footer-link">Genesis Chat</a></li>
                     <li><a href="https://aistudio.genesisframeworks.com/" target="_blank" rel="noopener noreferrer" class="brand-footer-link">Genesis AI Studio</a></li>
-                    <li><a href="https://editor.genesisframeworks.com/" target="_blank" rel="noopener noreferrer" class="brand-footer-link">Genesis Image Tools</a></li>
+                    <li><a href="https://editor.genesisframeworks.com/" target="_blank" rel="noopener noreferrer" class="brand-footer-link">Genesis Editor</a></li>
                     <li><a href="https://id.genesisframeworks.com/account" target="_blank" rel="noopener noreferrer" class="brand-footer-link">Genesis ID account</a></li>
                 </ul>
             </div>

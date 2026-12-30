@@ -1,5 +1,6 @@
-import { createZipFile } from '../export3d.js?v=r-14bc2f09ca369715';
+import { createZipFile } from '../shared/zip.js?v=r-98cf678db3f60f95';
 import {
+    canEncodeWebpNatively,
     canvasToBlobAsync,
     estimateSizeBytes,
     exportCanvasToRasterBlob,
@@ -13,10 +14,12 @@ import {
     getScaledDimensions,
     getSortedBulkFiles,
     isSupportedBulkFile,
+    isSafeRasterSize,
+    tgaByteLength,
     loadImageElementFromFile,
     sanitizeFileComponent,
     supportsAlphaForFormat
-} from '../raster-utils.js?v=r-14bc2f09ca369715';
+} from '../raster-utils.js?v=r-98cf678db3f60f95';
 import {
     ADJUSTMENT_KEYS,
     ADJUSTMENT_RANGES,
@@ -28,7 +31,7 @@ import {
     isNeutralAdjustments,
     matchFilterPreset,
     normalizeAdjustments
-} from '../shared/image-adjust.js?v=r-14bc2f09ca369715';
+} from '../shared/image-adjust.js?v=r-98cf678db3f60f95';
 
 // ── Export formats ─────────────────────────────────────────────────────────
 // WEBP is wrapped locally rather than pushed into raster-utils.js, matching the
@@ -127,7 +130,7 @@ let heicModulePromise = null;
 function loadHeicModule() {
     if (!heicModulePromise) {
         // A failed load clears the cache so a later batch can retry.
-        heicModulePromise = import('../shared/heic.js?v=r-14bc2f09ca369715')
+        heicModulePromise = import('../shared/heic.js?v=r-98cf678db3f60f95')
             .catch((error) => {
                 heicModulePromise = null;
                 throw error;
@@ -214,6 +217,7 @@ export function createBulkTabController({
 }) {
     const bulkEstimateCache = new Map();
     let bulkEstimateJobId = 0;
+    let estimateTimer;
 
     /**
      * One shared transform + adjustment state applied identically to every
@@ -390,7 +394,7 @@ export function createBulkTabController({
             return `${baseName}.${ext}`;
         }
         const rawName = state.bulk.outputName.trim() || state.bulk.folderName || entry.name;
-        const baseName = sanitizeFileComponent(rawName, 'image');
+        const baseName = sanitizeFileComponent(rawName, 'image', { stripExtension: !state.bulk.outputName.trim() && !state.bulk.folderName });
         return `${baseName}_${index}.${ext}`;
     }
 
@@ -446,6 +450,7 @@ export function createBulkTabController({
 
     function getBulkEstimateCacheKey(entry, target, format, preserveAlpha) {
         return [
+            entry.id,
             entry.relativePath,
             entry.size,
             entry.width,
@@ -460,16 +465,23 @@ export function createBulkTabController({
         ].join('|');
     }
 
-    async function getBulkAccurateEstimate(entry, target, format, preserveAlpha) {
+    async function getBulkAccurateEstimate(entry, target, format, preserveAlpha, jobId) {
         const cacheKey = getBulkEstimateCacheKey(entry, target, format, preserveAlpha);
         if (bulkEstimateCache.has(cacheKey)) {
             return bulkEstimateCache.get(cacheKey);
         }
 
+        // Avoid decoding a folder twice or running a software encoder just
+        // to show an estimate. The ZIP is always made at full target size.
+        if (target.width * target.height > 4_000_000 || (format === 'webp' && !canEncodeWebpNatively())) {
+            return estimateSizeBytes(target.width, target.height, format === 'webp' ? 'jpg' : format, preserveAlpha);
+        }
+
         const { source, cleanup } = await loadBulkImageSource(entry.file);
         try {
+            if (jobId !== bulkEstimateJobId) return null;
             const blob = await renderBulkBlob(source, target, format, preserveAlpha);
-            bulkEstimateCache.set(cacheKey, blob.size);
+            if (jobId === bulkEstimateJobId) bulkEstimateCache.set(cacheKey, blob.size);
             return blob.size;
         } finally {
             cleanup();
@@ -477,6 +489,7 @@ export function createBulkTabController({
     }
 
     function formatEstimatedBytes(bytes) {
+        if (bytes === undefined) return '—';
         return typeof bytes === 'number' ? formatBytes(bytes) : 'Estimating...';
     }
 
@@ -484,7 +497,7 @@ export function createBulkTabController({
         const resolvedItems = state.bulk.previewItems.filter((entry) => typeof entry.estimatedBytes === 'number');
         const allResolved = resolvedItems.length === state.bulk.previewItems.length;
 
-        if (!state.bulk.previewItems.length) {
+        if (!state.bulk.previewItems.length || state.bulk.previewItems.some(item => item.estimatedBytes === undefined)) {
             state.bulk.totals = {
                 originalBytes,
                 estimatedBytes: 0,
@@ -532,9 +545,9 @@ export function createBulkTabController({
 
         if (elements.bulkTotalSaved) {
             if (savedBytes > 0) {
-                elements.bulkTotalSaved.textContent = `Saved ${formatBytes(savedBytes)}`;
+                elements.bulkTotalSaved.textContent = `About ${formatBytes(savedBytes)} smaller`;
             } else if (savedBytes < 0) {
-                elements.bulkTotalSaved.textContent = `Larger by ${formatBytes(Math.abs(savedBytes))}`;
+                elements.bulkTotalSaved.textContent = `About ${formatBytes(Math.abs(savedBytes))} larger`;
             } else {
                 elements.bulkTotalSaved.textContent = 'No size change';
             }
@@ -551,13 +564,14 @@ export function createBulkTabController({
         }
     }
 
-    async function hydrateBulkEstimates(jobId, format, preserveAlpha) {
-        for (const item of state.bulk.previewItems) {
-            if (jobId !== bulkEstimateJobId) return;
+    async function hydrateBulkEstimates(jobId, format, preserveAlpha, originalBytes) {
+        const items = state.bulk.previewItems;
+        for (const [index, item] of items.entries()) {
+            if (jobId !== bulkEstimateJobId || state.activeTab !== 'bulk') return;
             if (typeof item.estimatedBytes === 'number') continue;
 
             try {
-                item.estimatedBytes = await getBulkAccurateEstimate(item, item.target, format, preserveAlpha);
+                item.estimatedBytes = await getBulkAccurateEstimate(item, item.target, format, preserveAlpha, jobId);
             } catch (error) {
                 console.warn(`Falling back to approximate ${bulkFormatLabel(format)} bulk estimate for ${item.name}.`, error);
                 // estimateSizeBytes has no WEBP curve; JPG is the closest one.
@@ -566,10 +580,11 @@ export function createBulkTabController({
             }
 
             if (jobId !== bulkEstimateJobId) return;
-            updateBulkTotalsDisplay(state.bulk.files.reduce((sum, entry) => sum + entry.size, 0));
-            renderBulkPreviewList();
-            renderSelectedPreviewDetails();
+            const cell = elements.bulkPreviewList?.children[index]?.lastElementChild?.firstElementChild;
+            if (cell) cell.textContent = formatEstimatedBytes(item.estimatedBytes);
+            if (index === state.bulk.selectedPreviewIndex) renderSelectedPreviewDetails();
         }
+        updateBulkTotalsDisplay(originalBytes);
     }
 
     // ── Selection ───────────────────────────────────────────────────────────
@@ -596,6 +611,10 @@ export function createBulkTabController({
     function renderSelectedPreviewDetails() {
         const selectedItem = getSelectedPreviewItem();
         const formatLabel = bulkFormatLabel(state.bulk.exportFormat);
+        const index = state.bulk.selectedPreviewIndex;
+        dom('bulk-previous').disabled = index <= 0;
+        dom('bulk-next').disabled = index >= state.bulk.files.length - 1;
+        dom('bulk-photo-size').textContent = selectedItem ? `${selectedItem.target.width} × ${selectedItem.target.height} px` : '';
 
         if (elements.bulkSelectedChip) {
             elements.bulkSelectedChip.textContent = selectedItem
@@ -627,7 +646,7 @@ export function createBulkTabController({
         if (elements.bulkSelectedPath) {
             elements.bulkSelectedPath.textContent = selectedItem.relativePath !== selectedItem.name
                 ? selectedItem.relativePath
-                : 'Top-level file';
+                : 'From this device';
         }
         if (elements.bulkSelectedExportName) elements.bulkSelectedExportName.textContent = selectedItem.exportName;
         if (elements.bulkSelectedOriginalDims) {
@@ -651,7 +670,7 @@ export function createBulkTabController({
 
     function getPreviewSourceKey(item) {
         if (!item) return '';
-        return [item.relativePath, item.size, item.file?.lastModified || 0].join('|');
+        return item.file;
     }
 
     function releasePreviewSource() {
@@ -667,12 +686,16 @@ export function createBulkTabController({
     }
 
     /** Decodes the selected file once and reuses it across slider ticks. */
-    async function ensurePreviewSource(item) {
+    async function ensurePreviewSource(item, token) {
         const key = getPreviewSourceKey(item);
         if (key && key === previewSourceKey && previewSource) return previewSource;
         releasePreviewSource();
         if (!item) return null;
         const loaded = await loadBulkImageSource(item.file);
+        if (token !== previewToken) {
+            loaded.cleanup();
+            return null;
+        }
         previewSource = loaded;
         previewSourceKey = key;
         return loaded;
@@ -702,7 +725,7 @@ export function createBulkTabController({
         }
 
         try {
-            const loaded = await ensurePreviewSource(item);
+            const loaded = await ensurePreviewSource(item, token);
             if (token !== previewToken) return;
             if (!loaded) {
                 setPreviewNote('Preview is unavailable for this file.');
@@ -739,6 +762,7 @@ export function createBulkTabController({
     }
 
     function schedulePreviewRender({ immediate = false } = {}) {
+        previewToken++;
         if (previewTimer) {
             clearTimeout(previewTimer);
             previewTimer = null;
@@ -783,6 +807,20 @@ export function createBulkTabController({
         elements.bulkSourceList.appendChild(fragment);
     }
 
+    function selectPhoto(index) {
+        if (!state.bulk.previewItems[index]) return;
+        state.bulk.selectedPreviewIndex = index;
+        const list = elements.bulkPreviewList;
+        const previous = list.querySelector('.is-selected');
+        previous?.classList.remove('is-selected');
+        previous?.setAttribute('aria-pressed', 'false');
+        const row = list.children[index];
+        row.classList.add('is-selected');
+        row.setAttribute('aria-pressed', 'true');
+        renderSelectedPreviewDetails();
+        schedulePreviewRender({ immediate: true });
+    }
+
     function renderBulkPreviewList() {
         if (!elements.bulkPreviewList) return;
         elements.bulkPreviewList.replaceChildren();
@@ -803,15 +841,11 @@ export function createBulkTabController({
             row.type = 'button';
             row.className = 'bulk-list-row bulk-result-row bulk-result-button';
             row.classList.toggle('is-selected', index === state.bulk.selectedPreviewIndex);
-            row.appendChild(createBulkListCell('Image', entry.name, entry.relativePath !== entry.name ? entry.relativePath : entry.exportName));
+            row.setAttribute('aria-pressed', String(index === state.bulk.selectedPreviewIndex));
+            row.appendChild(createBulkListCell('Image', entry.name, entry.relativePath !== entry.name ? entry.relativePath : ''));
             row.appendChild(createBulkListCell('Result', `${entry.target.width}×${entry.target.height}px`, entry.exportName));
             row.appendChild(createBulkListCell('Estimated', formatEstimatedBytes(entry.estimatedBytes), bulkFormatLabel(state.bulk.exportFormat)));
-            row.addEventListener('click', () => {
-                state.bulk.selectedPreviewIndex = index;
-                renderBulkPreviewList();
-                renderSelectedPreviewDetails();
-                schedulePreviewRender({ immediate: true });
-            });
+            row.addEventListener('click', () => selectPhoto(index));
             fragment.appendChild(row);
         });
 
@@ -829,8 +863,11 @@ export function createBulkTabController({
     function setExportScale(scale) {
         state.bulk.exportScale = Math.min(500, Math.max(1, Math.round(scale)));
         state.bulk.resizeMode = 'scale';
+        if (elements.bulkResizeCustomInput) elements.bulkResizeCustomInput.value = state.bulk.exportScale;
         elements.bulkResizeChips.forEach((chip) => {
-            chip.classList.toggle('active', parseInt(chip.dataset.scale, 10) === state.bulk.exportScale);
+            const active = parseInt(chip.dataset.scale, 10) === state.bulk.exportScale;
+            chip.classList.toggle('active', active);
+            chip.setAttribute('aria-pressed', String(active));
         });
         updatePreview();
     }
@@ -852,12 +889,6 @@ export function createBulkTabController({
             elements.bulkResizePanels.forEach((panel) => {
                 panel.classList.toggle('hidden', panel.dataset.modePanel !== state.bulk.resizeMode);
             });
-        }
-        if (elements.bulkTargetWidthInput && document.activeElement !== elements.bulkTargetWidthInput) {
-            elements.bulkTargetWidthInput.value = state.bulk.targetWidth;
-        }
-        if (elements.bulkTargetHeightInput && document.activeElement !== elements.bulkTargetHeightInput) {
-            elements.bulkTargetHeightInput.value = state.bulk.targetHeight;
         }
         if (elements.bulkFitModeSelect) {
             elements.bulkFitModeSelect.value = state.bulk.fitMode;
@@ -1047,12 +1078,17 @@ export function createBulkTabController({
         if (outputCount) outputCount.textContent = `${fileCount} image${fileCount === 1 ? '' : 's'} in this ZIP`;
         const preserveAlpha = resolveBulkPreserveAlpha(state.bulk.exportFormat, state.bulk.preserveAlpha);
         const exportNames = buildBulkExportFileNames(state.bulk.files);
+        const rename = dom('bulk-rename');
+        if (rename) {
+            rename.hidden = state.bulk.keepOriginalNames;
+            dom('bulk-name-preview').textContent = fileCount ? `First file: ${exportNames[0]}` : 'Each photo gets a number.';
+        }
         const previewItems = state.bulk.files.map((entry, index) => {
             const target = computeBulkTarget(entry);
             const estimateCacheKey = getBulkEstimateCacheKey(entry, target, state.bulk.exportFormat, preserveAlpha);
-            const estimatedBytes = bulkEstimateCache.has(estimateCacheKey)
-                ? bulkEstimateCache.get(estimateCacheKey)
-                : null;
+            const estimatedBytes = state.bulk.exportFormat === 'tga'
+                ? tgaByteLength(target.width, target.height, preserveAlpha)
+                : bulkEstimateCache.get(estimateCacheKey) ?? null;
             return {
                 ...entry,
                 target,
@@ -1064,6 +1100,14 @@ export function createBulkTabController({
 
         const originalBytes = state.bulk.files.reduce((sum, entry) => sum + entry.size, 0);
 
+        const exceedsLimit = previewItems.some(({ target }) => !isSafeRasterSize(target)
+            || (state.bulk.exportFormat === 'webp' && Math.max(target.width, target.height) > 16383));
+        if (exceedsLimit) {
+            for (const item of previewItems) item.estimatedBytes = undefined;
+        }
+        const check = dom('bulk-check');
+        if (check) check.textContent = exceedsLimit
+            ? 'One or more photos would be too large. Choose a smaller size before downloading.' : '';
         state.bulk.previewItems = previewItems;
         syncSelectedPreviewIndex();
         bulkEstimateJobId += 1;
@@ -1087,9 +1131,7 @@ export function createBulkTabController({
         const skipWrap = document.getElementById('bulk-skip-count-wrap');
         if (skipWrap) skipWrap.classList.toggle('hidden', state.bulk.skippedCount === 0);
         if (elements.bulkOutputNameInput && !state.bulk.outputName) {
-            elements.bulkOutputNameInput.placeholder = state.bulk.folderName
-                ? `e.g. ${state.bulk.folderName} (saved as name_1.${bulkExtension(state.bulk.exportFormat)})`
-                : 'e.g. export (saved as name_1.jpg)';
+            elements.bulkOutputNameInput.placeholder = state.bulk.folderName || 'Photos';
         }
         if (elements.bulkOriginalTotal) elements.bulkOriginalTotal.textContent = formatBytes(originalBytes);
         updateBulkTotalsDisplay(originalBytes);
@@ -1104,102 +1146,87 @@ export function createBulkTabController({
         syncResizeModeUI();
         syncTransformUI();
         syncAdjustUI();
-        renderBulkSourceList();
         renderBulkPreviewList();
         renderSelectedPreviewDetails();
         schedulePreviewRender();
 
         if (elements.bulkDownloadBtn) {
-            elements.bulkDownloadBtn.disabled = state.bulk.files.length === 0;
+            elements.bulkDownloadBtn.disabled = !fileCount || exceedsLimit;
         }
 
-        if (state.bulk.previewItems.length) {
-            void hydrateBulkEstimates(bulkEstimateJobId, state.bulk.exportFormat, preserveAlpha);
+        clearTimeout(estimateTimer);
+        if (!exceedsLimit && state.bulk.previewItems.some(item => item.estimatedBytes === null)) {
+            estimateTimer = setTimeout(hydrateBulkEstimates, 180,
+                bulkEstimateJobId, state.bulk.exportFormat, preserveAlpha, originalBytes);
         }
     }
 
-    async function handleFolderSelection(files) {
-        syncWorkspaceView();
+    let intakeId = 0;
 
-        showLoader(true, {
-            title: 'Scanning Folder...',
-            subtitle: 'Preparing folder scan...'
+    async function handleFolderSelection(files, { loose = false } = {}) {
+        const id = ++intakeId;
+        syncWorkspaceView();
+        const candidates = getSortedBulkFiles(files).filter(isBulkImportableFile);
+        const entries = new Array(candidates.length);
+        let next = 0;
+        let read = 0;
+        const progress = () => showLoader(true, {
+            title: 'Opening photos…',
+            subtitle: `${read} of ${candidates.length}`,
+            progress: read / candidates.length
         });
+        // Bound decoded pixels in flight. A folder can contain hundreds of
+        // camera originals; do not start a decoder for every file at once.
+        async function scan() {
+            while (next < candidates.length && id === intakeId) {
+                const index = next++;
+                const file = candidates[index];
+                try {
+                    const { width, height } = await loadBulkImageMetrics(file);
+                    if (width && height) entries[index] = {
+                        file, id: index, name: file.name, relativePath: getBulkRelativePath(file),
+                        format: getImageFormat(file.name, null), size: file.size, width, height
+                    };
+                } catch {
+                    // Count this file as skipped while keeping the readable ones.
+                }
+                read++;
+                if (id === intakeId) progress();
+            }
+        }
 
         try {
-            const sortedFiles = getSortedBulkFiles(files);
-            const supportedFiles = sortedFiles.filter((file) => isBulkImportableFile(file));
-            const skippedUnsupported = sortedFiles.length - supportedFiles.length;
-            const supportedTotal = supportedFiles.length;
-
-            showLoader(true, {
-                title: 'Scanning Folder...',
-                subtitle: supportedTotal
-                    ? `0 / ${supportedTotal} supported image(s) analyzed`
-                    : 'Checking selected folder contents',
-                progress: supportedTotal ? 0 : 1
-            });
-            elements.statusText.textContent = supportedTotal
-                ? `Scanning ${supportedTotal} compatible image(s)...`
-                : `Checking selected folder for ${IMPORTABLE_IMAGE_PROMPT}...`;
-
-            let processedCount = 0;
-            const loadedEntries = await Promise.all(supportedFiles.map(async (file) => {
-                try {
-                    const metrics = await loadBulkImageMetrics(file);
-                    return {
-                        file,
-                        name: file.name,
-                        relativePath: getBulkRelativePath(file),
-                        format: getImageFormat(file.name, null),
-                        size: file.size,
-                        width: metrics.width,
-                        height: metrics.height
-                    };
-                } catch (error) {
-                    console.warn('Skipping unreadable bulk file:', file.name, error);
-                    return null;
-                } finally {
-                    processedCount += 1;
-                    showLoader(true, {
-                        title: 'Scanning Folder...',
-                        subtitle: `${processedCount} / ${supportedTotal} supported image(s) analyzed`,
-                        progress: supportedTotal ? processedCount / supportedTotal : 1
-                    });
-                }
-            }));
-
-            const validFiles = loadedEntries.filter(Boolean);
-            const invalidCount = loadedEntries.length - validFiles.length;
-
-            state.bulk.folderName = sortedFiles.length ? getBulkFolderName(sortedFiles) : '';
-            state.bulk.files = validFiles;
-            state.bulk.selectedPreviewIndex = validFiles.length ? 0 : -1;
-            state.bulk.skippedCount = skippedUnsupported + invalidCount;
-
-            releasePreviewSource();
-            updatePreview();
-
-            if (validFiles.length) {
-                elements.statusText.textContent = `Loaded ${validFiles.length} image(s) from ${state.bulk.folderName}.${state.bulk.skippedCount ? ` Skipped ${state.bulk.skippedCount}.` : ''}`;
-            } else {
-                elements.statusText.textContent = `No compatible images found in selected folder. Supported imports include ${IMPORTABLE_IMAGE_PROMPT}.`;
+            if (candidates.length) progress();
+            const workers = candidates.some(looksLikeHeicFile) ? 1 : 3;
+            await Promise.all(Array.from({ length: Math.min(workers, candidates.length) }, scan));
+            if (id !== intakeId) return;
+            const valid = entries.filter(Boolean);
+            if (!valid.length) {
+                elements.statusText.textContent = 'No pictures could be opened. Try JPG or PNG files.'
+                    + (state.bulk.files.length ? ' Your previous selection is unchanged.' : '');
+                return;
             }
-        } catch (error) {
-            console.error('Bulk folder scan failed:', error);
-            state.bulk.folderName = '';
-            state.bulk.files = [];
-            state.bulk.selectedPreviewIndex = -1;
-            state.bulk.skippedCount = 0;
+            bulkEstimateCache.clear();
             releasePreviewSource();
+            state.bulk.folderName = loose ? 'Photos' : getBulkFolderName(files);
+            state.bulk.loose = loose;
+            state.bulk.files = valid;
+            state.bulk.selectedPreviewIndex = 0;
+            state.bulk.skippedCount = files.length - valid.length;
+            renderBulkSourceList();
             updatePreview();
-            elements.statusText.textContent = `Folder scan failed: ${error.message || 'Unexpected error while reading the selected folder.'}`;
+            elements.statusText.textContent = `${valid.length} photo${valid.length === 1 ? '' : 's'} ready.`
+                + (state.bulk.skippedCount ? ` Skipped ${state.bulk.skippedCount} unreadable or unsupported files.` : '');
         } finally {
-            showLoader(false);
+            if (id === intakeId) showLoader(false);
         }
     }
 
     async function saveBulkRaster() {
+        if (elements.bulkDownloadBtn?.disabled) return;
+        if (state.bulk.resizeMode === 'fixed') {
+            if (!elements.bulkTargetWidthInput.reportValidity() || !elements.bulkTargetHeightInput.reportValidity()) return;
+        } else if (!elements.bulkResizeCustomInput.reportValidity()) return;
         if (!state.bulk.files.length) {
             elements.statusText.textContent = 'No folder loaded for bulk export.';
             return;
@@ -1214,6 +1241,10 @@ export function createBulkTabController({
         let processedCount = 0;
         let failedCount = 0;
 
+        // Lock before the first await, including the first WebP worker startup.
+        if (elements.bulkDownloadBtn) elements.bulkDownloadBtn.disabled = true;
+        clearTimeout(estimateTimer);
+        bulkEstimateJobId++;
         try {
             // Fail loudly *before* writing any file rather than shipping a ZIP
             // full of PNG bytes wearing .webp names.
@@ -1228,8 +1259,6 @@ export function createBulkTabController({
                 subtitle: `0 / ${state.bulk.files.length} image(s) converted`,
                 progress: 0
             });
-            if (elements.bulkDownloadBtn) elements.bulkDownloadBtn.disabled = true;
-
             for (const [index, entry] of state.bulk.files.entries()) {
                 elements.statusText.textContent = `Converting ${index + 1}/${state.bulk.files.length}: ${entry.name}`;
                 showLoader(true, {
@@ -1276,11 +1305,12 @@ export function createBulkTabController({
             const preservedSingleFileName = state.bulk.keepOriginalNames && state.bulk.files.length === 1
                 ? getBulkSourceFileName(state.bulk.files[0])
                 : '';
-            const rawArchiveName = state.bulk.outputName.trim()
+            const rawArchiveName = (!state.bulk.keepOriginalNames && state.bulk.outputName.trim())
                 || preservedSingleFileName
                 || state.bulk.folderName
                 || 'bulk_export';
-            const archiveName = `${sanitizeFileComponent(rawArchiveName, 'bulk_export')}.zip`;
+            const archiveStem = sanitizeFileComponent(rawArchiveName, 'bulk_export', { stripExtension: Boolean(preservedSingleFileName) });
+            const archiveName = `${archiveStem.replace(/\.zip$/i, '') || 'photos'}.zip`;
             downloadBlob(zipBlob, archiveName);
             elements.statusText.textContent = `Exported ${processedCount} image(s) to ${archiveName}.${failedCount ? ` Skipped ${failedCount} unreadable file(s).` : ''}`;
         } catch (error) {
@@ -1288,23 +1318,48 @@ export function createBulkTabController({
             elements.statusText.textContent = error.message || 'Failed to export bulk images.';
         } finally {
             showLoader(false);
-            if (elements.bulkDownloadBtn) {
-                elements.bulkDownloadBtn.disabled = state.bulk.files.length === 0;
+            if (elements.bulkDownloadBtn) elements.bulkDownloadBtn.disabled = state.bulk.files.length === 0;
+            if (state.activeTab === 'bulk' && state.bulk.previewItems.some(item => item.estimatedBytes === null)) {
+                updatePreview();
             }
         }
     }
 
     function bindEvents() {
         buildAdjustControls();
+        elements.bulkTargetWidthInput.value = state.bulk.targetWidth;
+        elements.bulkTargetHeightInput.value = state.bulk.targetHeight;
+        elements.bulkResizeCustomInput.value = state.bulk.exportScale;
+        elements.bulkResizeChips.forEach(chip => chip.setAttribute('aria-pressed', String(chip.classList.contains('active'))));
+        dom('bulk-previous').addEventListener('click', () => selectPhoto(state.bulk.selectedPreviewIndex - 1));
+        dom('bulk-next').addEventListener('click', () => selectPhoto(state.bulk.selectedPreviewIndex + 1));
+        dom('bulk-remove').addEventListener('click', () => {
+            const index = state.bulk.selectedPreviewIndex;
+            if (index < 0) return;
+            const [removed] = state.bulk.files.splice(index, 1);
+            state.bulk.selectedPreviewIndex = Math.min(index, state.bulk.files.length - 1);
+            if (!state.bulk.files.length) {
+                state.bulk.folderName = '';
+                state.bulk.skippedCount = 0;
+                elements.importBtn.focus();
+            }
+            renderBulkSourceList();
+            updatePreview();
+            elements.statusText.textContent = `${removed.name} removed from this set. The original is unchanged.`;
+        });
 
-        if (elements.bulkFolderInput) {
-            elements.bulkFolderInput.setAttribute('accept', BULK_INPUT_ACCEPT);
-            elements.bulkFolderInput.addEventListener('change', async (event) => {
-                const files = Array.from(event.target.files || []);
-                if (files.length) {
-                    await handleFolderSelection(files);
-                }
-                event.target.value = '';
+        const folder = elements.bulkFolderInput;
+        const folderButton = dom('choose-folder');
+        if (folderButton) {
+            folderButton.hidden = !folder || !('webkitdirectory' in folder);
+            folderButton.addEventListener('click', () => folder.click());
+        }
+        for (const input of [folder, dom('bulk-files-input')].filter(Boolean)) {
+            input.setAttribute('accept', BULK_INPUT_ACCEPT);
+            input.addEventListener('change', () => {
+                const files = Array.from(input.files || []);
+                input.value = '';
+                if (files.length) void handleFolderSelection(files, { loose: input !== folder });
             });
         }
 
@@ -1317,8 +1372,7 @@ export function createBulkTabController({
 
         if (elements.applyBulkCustomResizeBtn) {
             elements.applyBulkCustomResizeBtn.addEventListener('click', () => {
-                const val = parseInt(elements.bulkResizeCustomInput.value, 10);
-                if (!isNaN(val)) setExportScale(val);
+                if (elements.bulkResizeCustomInput.reportValidity()) setExportScale(elements.bulkResizeCustomInput.valueAsNumber);
             });
         }
 
@@ -1332,11 +1386,27 @@ export function createBulkTabController({
 
         if (elements.applyBulkFixedSizeBtn) {
             elements.applyBulkFixedSizeBtn.addEventListener('click', () => {
-                const w = parseInt(elements.bulkTargetWidthInput?.value, 10);
-                const h = parseInt(elements.bulkTargetHeightInput?.value, 10);
-                if (!isNaN(w) && w > 0) state.bulk.targetWidth = Math.min(16384, w);
-                if (!isNaN(h) && h > 0) state.bulk.targetHeight = Math.min(16384, h);
+                if (!elements.bulkTargetWidthInput.reportValidity() || !elements.bulkTargetHeightInput.reportValidity()) return;
+                state.bulk.targetWidth = elements.bulkTargetWidthInput.valueAsNumber;
+                state.bulk.targetHeight = elements.bulkTargetHeightInput.valueAsNumber;
                 updatePreview();
+            });
+        }
+        for (const input of [elements.bulkTargetWidthInput, elements.bulkTargetHeightInput, elements.bulkResizeCustomInput]) {
+            input?.addEventListener('change', () => {
+                if (!input.validity.valid) return;
+                if (input === elements.bulkResizeCustomInput) setExportScale(input.valueAsNumber);
+                else {
+                    const key = input === elements.bulkTargetWidthInput ? 'targetWidth' : 'targetHeight';
+                    state.bulk[key] = input.valueAsNumber;
+                    updatePreview();
+                }
+            });
+            input?.addEventListener('keydown', event => {
+                if (event.key !== 'Enter') return;
+                event.preventDefault();
+                if (input === elements.bulkResizeCustomInput) elements.applyBulkCustomResizeBtn.click();
+                else elements.applyBulkFixedSizeBtn.click();
             });
         }
 
@@ -1359,13 +1429,6 @@ export function createBulkTabController({
             tab.addEventListener('click', () => {
                 state.bulk.exportFormat = tab.dataset.format;
                 updatePreview();
-                if (tab.dataset.format === 'webp') {
-                    void probeWebpSupport().then((supported) => {
-                        if (!supported && elements.statusText && state.bulk.exportFormat === 'webp') {
-                            elements.statusText.textContent = 'This browser cannot encode WEBP. Pick PNG, JPG, or TGA before downloading.';
-                        }
-                    });
-                }
             });
         });
 
@@ -1420,7 +1483,7 @@ export function createBulkTabController({
                 files: entries.map((entry) => entry.file),
                 // Only a real folder path: iOS and plain multi-select leave it
                 // empty, and a bare file name would become the folder label.
-                data: { paths: entries.map((entry) => entry.file.webkitRelativePath || '') }
+                data: { paths: entries.map((entry) => entry.file.webkitRelativePath || ''), loose: state.bulk.loose }
             };
         },
         async restore({ files, data }) {
@@ -1432,7 +1495,7 @@ export function createBulkTabController({
                     Object.defineProperty(file, 'webkitRelativePath', { value: relativePath, configurable: true });
                 }
             });
-            if (restored.length) await handleFolderSelection(restored);
+            if (restored.length) await handleFolderSelection(restored, { loose: data?.loose === true });
         }
     };
 

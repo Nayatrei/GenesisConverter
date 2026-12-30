@@ -1,4 +1,4 @@
-const fs = require('fs');
+const { exportLayerStls } = require('./helpers/archives');
 const { test, expect } = require('@playwright/test');
 const { openStudioTool } = require('./helpers/maker-studio');
 
@@ -27,33 +27,6 @@ async function readPreviewCounts(page) {
     }));
 }
 
-async function collectStlDownloads(page) {
-    await openStudioTool(page, 'svg', 'Export');
-    const downloads = [];
-    const onDownload = (download) => downloads.push(download);
-    page.on('download', onDownload);
-
-    try {
-        const button = page.locator('#export-stl-btn');
-        await button.evaluate((exportButton) => {
-            const advancedGroup = exportButton.closest('details');
-            if (advancedGroup) advancedGroup.open = true;
-        });
-        await button.click();
-        await expect(page.locator('#status-text')).toContainText('Exported 2 STL files.', { timeout: 30_000 });
-        await expect.poll(() => downloads.length, { timeout: 30_000 }).toBe(2);
-
-        return Promise.all(downloads.map(async (download) => {
-            const filePath = await download.path();
-            return {
-                filename: download.suggestedFilename(),
-                buffer: fs.readFileSync(filePath)
-            };
-        }));
-    } finally {
-        page.off('download', onDownload);
-    }
-}
 
 function readBinaryStlBounds(buffer) {
     const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
@@ -133,7 +106,7 @@ test('per-layer height edits invalidate export geometry without rebuilding the p
     await page.goto('/3d-obj');
     await uploadSign(page);
 
-    const initialDownloads = await collectStlDownloads(page);
+    const initialDownloads = await exportLayerStls(page, '#export-stl-btn', 2);
     const initialBounds = initialDownloads.map(({ buffer }) => readBinaryStlBounds(buffer));
     const before = await readPreviewCounts(page);
 
@@ -156,7 +129,7 @@ test('per-layer height edits invalidate export geometry without rebuilding the p
     expect(afterHeightEdits.full).toBe(before.full);
     expect(afterHeightEdits.height).toBe(before.height + 2);
 
-    const updatedDownloads = await collectStlDownloads(page);
+    const updatedDownloads = await exportLayerStls(page, '#export-stl-btn', 2);
     const updatedBounds = updatedDownloads.map(({ buffer }) => readBinaryStlBounds(buffer));
     const initialOverallMaxZ = Math.max(...initialBounds.map((bounds) => bounds.maxZ));
     const updatedOverallMaxZ = Math.max(...updatedBounds.map((bounds) => bounds.maxZ));

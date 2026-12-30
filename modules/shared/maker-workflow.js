@@ -45,13 +45,13 @@ export function updateMakerPreflight(view, quality) {
         const complexityNote = status === 'ready' ? '' : ` ${note}`;
         status = 'review';
         label = 'Additional AMS needed';
-        note = `${quality.colorCount} filament colors exceed one 4-slot AMS. Merge colors or confirm a multi-AMS setup in Bambu Studio.${complexityNote}`;
+        note = `Your model has ${quality.colorCount} colors. Use Colors to combine some, or check that you have enough spools in Bambu Studio.${complexityNote}`;
     } else if (wasAutoFitted && status === 'ready') {
         label = 'Auto-fit ready';
-        note = 'The model was scaled to fit the selected bed. Confirm the final dimensions before printing.';
+        note = 'We resized your model to fit the printer. Open the 3MF in Bambu Studio and check its size.';
     } else if (quality.colorCount > 0 && quality.colorCount <= 4 && status === 'ready') {
         label = 'One AMS ready';
-        note = `${quality.colorCount} filament color${quality.colorCount === 1 ? '' : 's'} fit one AMS. Confirm physical slot assignments in Bambu Studio before slicing.`;
+        note = 'Open the downloaded 3MF in Bambu Studio. Match the colors to your spools before printing.';
     }
 
     if (view?.preflightStatus) {

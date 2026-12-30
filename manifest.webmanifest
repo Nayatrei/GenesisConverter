@@ -1,13 +1,13 @@
 {
-  "name": "Genesis Image Tools",
-  "short_name": "GenesisConverter",
-  "description": "Image conversion, 3D, bulk export, and PDF tools",
+  "name": "Genesis Editor",
+  "short_name": "Genesis Editor",
+  "description": "Edit photos, combine PDFs and turn drawings into 3D prints.",
   "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#111827",
-  "theme_color": "#111827",
+  "background_color": "#141210",
+  "theme_color": "#141210",
   "icons": [
     {
       "src": "/icon-192.png?v=brand-f7912cbe3dbcde5e",

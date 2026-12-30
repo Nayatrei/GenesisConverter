@@ -29,10 +29,10 @@ let tesseractPromise = null;
 
 async function getPdfJs() {
     if (!pdfJsPromise) {
-        pdfJsPromise = import('../../vendor/pdfjs/pdf.min.mjs?v=r-14bc2f09ca369715')
+        pdfJsPromise = import('../../vendor/pdfjs/pdf.min.mjs?v=r-98cf678db3f60f95')
             .then((pdfjs) => {
                 pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-                    '../../vendor/pdfjs/pdf.worker.min.mjs?v=r-14bc2f09ca369715',
+                    '../../vendor/pdfjs/pdf.worker.min.mjs?v=r-98cf678db3f60f95',
                     import.meta.url
                 ).href;
                 return pdfjs;
@@ -47,7 +47,7 @@ async function getPdfJs() {
 
 async function getTesseract() {
     if (!tesseractPromise) {
-        tesseractPromise = import('../../vendor/tesseract/tesseract.esm.min.js?v=r-14bc2f09ca369715')
+        tesseractPromise = import('../../vendor/tesseract/tesseract.esm.min.js?v=r-98cf678db3f60f95')
             .catch((error) => {
                 tesseractPromise = null;
                 throw error;
@@ -185,6 +185,7 @@ export function createPdfOcrController({
         if (state.pdf.ocr.status === 'working') return;
 
         const files = Array.from(fileList || []);
+        if (!files.length) return;
         if (files.length !== 1) {
             clearSelectedFile();
             state.pdf.ocr.status = 'error';
@@ -254,7 +255,7 @@ export function createPdfOcrController({
     async function createWorker(language, logger) {
         const workerOptions = {
             logger,
-            workerPath: new URL('../../vendor/tesseract/worker.min.js?v=r-14bc2f09ca369715', import.meta.url).href,
+            workerPath: new URL('../../vendor/tesseract/worker.min.js?v=r-98cf678db3f60f95', import.meta.url).href,
             corePath: OCR_CORE_PATH,
             langPath: OCR_LANG_PATH
         };
@@ -414,6 +415,8 @@ export function createPdfOcrController({
 
         const loadingTask = pdfjs.getDocument({
             data: bytes,
+            cMapUrl: new URL('../../vendor/pdfjs/cmaps/', import.meta.url).href,
+            cMapPacked: true,
             standardFontDataUrl: new URL('../../vendor/pdfjs/standard_fonts/', import.meta.url).href,
             isEvalSupported: false,
             disableAutoFetch: true,

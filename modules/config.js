@@ -13,7 +13,8 @@ export const SLIDER_TOOLTIPS = {
 export const TRANSPARENT_ALPHA_CUTOFF = 10;
 export const OBJ_ZOOM_MIN = 0.5;
 export const OBJ_ZOOM_MAX = 3;
-export const OBJ_DEFAULT_ROTATION = { x: -0.65, y: -0.45 };
+// The fit camera is already angled. Keep the first view legible for text.
+export const OBJ_DEFAULT_ROTATION = { x: -0.13, y: -0.18 };
 
 export const DEFAULT_AMS_PRINT_STYLE = 'raised-efficient';
 

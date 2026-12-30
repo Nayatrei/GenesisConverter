@@ -1,5 +1,3 @@
-import { markTransparentPixels, stripTransparentPalette } from './image-utils.js?v=r-14bc2f09ca369715';
-
 const MASK_POINT_DIVISIONS = 48;
 const MASK_ALPHA_THRESHOLD = 127;
 
@@ -152,35 +150,30 @@ function buildEmptyShapeSet() {
     };
 }
 
-function buildBinaryMaskTraceData(maskImageData, tracer, options = {}) {
-    if (!maskImageData || !tracer?.colorquantization) return null;
-
+// A print mask is already binary. Build ImageTracer's 2x2 corner codes
+// directly instead of allocating RGBA, quantizing 2 colors and tracing a
+// second, always empty, layer. Keep the same 1px padding and coordinates.
+function buildBinaryMaskTraceData({ width, height }, mask, tracer, options) {
     const traceOptions = buildMaskTraceOptions(tracer, options);
-    const quantized = tracer.colorquantization(maskImageData, traceOptions);
-    if (!quantized?.palette || !Array.isArray(quantized.array)) return null;
-
-    markTransparentPixels(quantized, maskImageData);
-    stripTransparentPalette(quantized);
-    if (!quantized.palette.length) return null;
-
-    const tracedata = {
-        layers: [],
-        palette: quantized.palette.map((color) => ({ ...color, a: 255 })),
-        width: quantized.array[0].length - 2,
-        height: quantized.array.length - 2
-    };
-
-    for (let colorIndex = 0; colorIndex < quantized.palette.length; colorIndex++) {
-        tracedata.layers.push(tracer.batchtracepaths(
-            tracer.internodes(
-                tracer.pathscan(tracer.layeringstep(quantized, colorIndex), traceOptions.pathomit),
-                traceOptions
-            ),
-            traceOptions.ltres,
-            traceOptions.qtres
-        ));
+    const edges = Array.from({ length: height + 2 }, () => new Uint8Array(width + 2));
+    for (let y = 0; y < height; y++) {
+        const top = edges[y + 1];
+        const bottom = edges[y + 2];
+        const offset = y * width;
+        for (let x = 0; x < width; x++) {
+            if (!mask[offset + x]) continue;
+            top[x + 1] |= 4;
+            top[x + 2] |= 8;
+            bottom[x + 1] |= 2;
+            bottom[x + 2] |= 1;
+        }
     }
-
+    const paths = tracer.pathscan(edges, traceOptions.pathomit);
+    const layer = tracer.batchtracepaths(
+        tracer.internodes(paths, traceOptions),
+        traceOptions.ltres, traceOptions.qtres
+    );
+    const tracedata = { layers: [layer], palette: [{ r: 0, g: 0, b: 0, a: 255 }], width, height };
     return { tracedata, traceOptions };
 }
 
@@ -301,26 +294,20 @@ function applyBinaryBoxPassVertical(data, width, height, radius, threshold) {
     if (radius <= 0) return data.slice();
     const output = new Uint8Array(data.length);
 
-    for (let column = 0; column < width; column++) {
-        let sum = 0;
-
-        for (let row = -radius; row <= radius; row++) {
-            if (row >= 0 && row < height) {
-                sum += data[(row * width) + column];
-            }
-        }
-
-        for (let row = 0; row < height; row++) {
-            output[(row * width) + column] = sum >= threshold ? 1 : 0;
-
-            const removeRow = row - radius;
-            const addRow = row + radius + 1;
-            if (removeRow >= 0 && removeRow < height) {
-                sum -= data[(removeRow * width) + column];
-            }
-            if (addRow >= 0 && addRow < height) {
-                sum += data[(addRow * width) + column];
-            }
+    // Keep one rolling sum per column and read the mask sequentially.
+    const sums = new Uint32Array(width);
+    for (let y = 0; y <= radius && y < height; y++) {
+        const row = y * width;
+        for (let x = 0; x < width; x++) sums[x] += data[row + x];
+    }
+    for (let y = 0; y < height; y++) {
+        const row = y * width;
+        const remove = (y - radius) * width;
+        const add = (y + radius + 1) * width;
+        for (let x = 0; x < width; x++) {
+            output[row + x] = sums[x] >= threshold ? 1 : 0;
+            if (remove >= 0) sums[x] -= data[remove + x];
+            if (add < data.length) sums[x] += data[add + x];
         }
     }
 
@@ -452,19 +439,6 @@ export function rasterizeShapeSetToMask({
     return output;
 }
 
-function buildMaskImageData(maskSpace, maskData) {
-    const imageData = new ImageData(maskSpace.width, maskSpace.height);
-    for (let index = 0; index < maskData.length; index++) {
-        const alpha = maskData[index] ? 255 : 0;
-        const pixelIndex = index * 4;
-        imageData.data[pixelIndex] = 0;
-        imageData.data[pixelIndex + 1] = 0;
-        imageData.data[pixelIndex + 2] = 0;
-        imageData.data[pixelIndex + 3] = alpha;
-    }
-    return imageData;
-}
-
 export function traceMaskDataToShapeSet({
     maskSpace,
     maskData,
@@ -476,7 +450,7 @@ export function traceMaskDataToShapeSet({
         return buildEmptyShapeSet();
     }
 
-    const traced = buildBinaryMaskTraceData(buildMaskImageData(maskSpace, maskData), tracer, options);
+    const traced = buildBinaryMaskTraceData(maskSpace, maskData, tracer, options);
     if (!traced?.tracedata) return buildEmptyShapeSet();
 
     const localSvgString = tracer.getsvgstring(traced.tracedata, traced.traceOptions);
@@ -494,69 +468,65 @@ export function traceMaskDataToShapeSet({
     };
 }
 
-export function analyzeMaskComponents(maskSpace, maskData) {
+// Flood horizontal spans rather than enqueueing every pixel twice. The
+// one-pixel extension on adjoining rows preserves 8-way connectivity.
+export function analyzeMaskComponents(maskSpace, maskData, { collectIndices = true, collectSpans = false } = {}) {
     const width = maskSpace?.width || 0;
     const height = maskSpace?.height || 0;
-    const visited = new Uint8Array(maskData?.length || 0);
+    if (!width || !height || !maskData?.length) return [];
+    const remaining = maskData.slice();
     const components = [];
-    const neighborDeltas = [
-        [-1, -1], [0, -1], [1, -1],
-        [-1, 0], [1, 0],
-        [-1, 1], [0, 1], [1, 1]
-    ];
+    const spans = [];
+    for (let start = 0; start < remaining.length; start++) {
+        if (!remaining[start]) continue;
+        const x = start % width;
+        const y = Math.floor(start / width);
+        const indices = [];
+        const runs = [];
+        let areaPx = 0, minX = x, maxX = x, minY = y, maxY = y;
 
-    for (let row = 0; row < height; row++) {
-        for (let column = 0; column < width; column++) {
-            const startIndex = (row * width) + column;
-            if (!maskData[startIndex] || visited[startIndex]) continue;
-
-            const queue = [startIndex];
-            const indices = [];
-            visited[startIndex] = 1;
-            let queueIndex = 0;
-            let minX = column;
-            let maxX = column;
-            let minY = row;
-            let maxY = row;
-
-            while (queueIndex < queue.length) {
-                const current = queue[queueIndex++];
-                indices.push(current);
-
-                const currentX = current % width;
-                const currentY = Math.floor(current / width);
-
-                if (currentX < minX) minX = currentX;
-                if (currentX > maxX) maxX = currentX;
-                if (currentY < minY) minY = currentY;
-                if (currentY > maxY) maxY = currentY;
-
-                neighborDeltas.forEach(([deltaX, deltaY]) => {
-                    const nextX = currentX + deltaX;
-                    const nextY = currentY + deltaY;
-                    if (nextX < 0 || nextX >= width || nextY < 0 || nextY >= height) return;
-
-                    const nextIndex = (nextY * width) + nextX;
-                    if (!maskData[nextIndex] || visited[nextIndex]) return;
-                    visited[nextIndex] = 1;
-                    queue.push(nextIndex);
-                });
+        function takeSpan(row, column) {
+            const offset = row * width;
+            let left = column, right = column;
+            while (left && remaining[offset + left - 1]) left--;
+            while (right + 1 < width && remaining[offset + right + 1]) right++;
+            remaining.fill(0, offset + left, offset + right + 1);
+            spans.push(row, left, right);
+            minX = Math.min(minX, left);
+            maxX = Math.max(maxX, right);
+            minY = Math.min(minY, row);
+            maxY = Math.max(maxY, row);
+            areaPx += right - left + 1;
+            if (collectSpans) runs.push(row, left, right);
+            if (collectIndices) {
+                for (let i = offset + left; i <= offset + right; i++) indices.push(i);
             }
-
-            components.push({
-                indices,
-                areaPx: indices.length,
-                minX,
-                minY,
-                maxX,
-                maxY,
-                widthPx: (maxX - minX) + 1,
-                heightPx: (maxY - minY) + 1
-            });
+            return right;
         }
-    }
 
+        takeSpan(y, x);
+        while (spans.length) {
+            const right = Math.min(width - 1, spans.pop() + 1);
+            const left = Math.max(0, spans.pop() - 1);
+            const row = spans.pop();
+            for (let r = row - 1; r <= row + 1; r += 2) {
+                if (r < 0 || r >= height) continue;
+                const offset = r * width;
+                for (let i = left; i <= right; i++) {
+                    if (remaining[offset + i]) i = takeSpan(r, i);
+                }
+            }
+        }
+        components.push({
+            indices, ...(collectSpans ? { runs } : {}), areaPx, minX, minY, maxX, maxY,
+            widthPx: maxX - minX + 1, heightPx: maxY - minY + 1
+        });
+    }
     return components;
+}
+
+export function countMaskComponents(maskSpace, maskData) {
+    return analyzeMaskComponents(maskSpace, maskData, { collectIndices: false }).length;
 }
 
 function componentHasPrintableCore(component, featureProbeRadiusPx) {
@@ -568,13 +538,11 @@ function componentHasPrintableCore(component, featureProbeRadiusPx) {
     const height = component.heightPx + (padding * 2);
     const subMask = new Uint8Array(width * height);
 
-    component.indices.forEach((index) => {
-        const x = index % component.sourceWidth;
-        const y = Math.floor(index / component.sourceWidth);
-        const subX = x - component.minX + padding;
-        const subY = y - component.minY + padding;
-        subMask[(subY * width) + subX] = 1;
-    });
+    const { runs } = component;
+    for (let i = 0; i < runs.length; i += 3) {
+        const offset = (runs[i] - component.minY + padding) * width - component.minX + padding;
+        subMask.fill(1, offset + runs[i + 1], offset + runs[i + 2] + 1);
+    }
 
     const eroded = erodeMaskData({ width, height }, subMask, radius);
     return hasMaskPixels(eroded);
@@ -582,22 +550,24 @@ function componentHasPrintableCore(component, featureProbeRadiusPx) {
 
 export function splitMaskByPrintability(maskSpace, maskData, {
     minAreaPx = 0,
-    featureProbeRadiusPx = 0
+    featureProbeRadiusPx = 0,
+    collectIndices = true
 } = {}) {
     const keptMask = createEmptyMask(maskSpace);
     const absorbedMask = createEmptyMask(maskSpace);
-    const components = analyzeMaskComponents(maskSpace, maskData).map((component) => ({
-        ...component,
-        sourceWidth: maskSpace.width
-    }));
+    const components = analyzeMaskComponents(maskSpace, maskData, { collectIndices, collectSpans: true });
 
     components.forEach((component) => {
         const printable = component.areaPx >= minAreaPx && componentHasPrintableCore(component, featureProbeRadiusPx);
         component.printable = printable;
         const target = printable ? keptMask : absorbedMask;
-        component.indices.forEach((index) => {
-            target[index] = 1;
-        });
+        const { runs } = component;
+        for (let i = 0; i < runs.length; i += 3) {
+            const offset = runs[i] * maskSpace.width;
+            target.fill(1, offset + runs[i + 1], offset + runs[i + 2] + 1);
+        }
+        component.sourceWidth = maskSpace.width;
+        delete component.runs;
     });
 
     return {

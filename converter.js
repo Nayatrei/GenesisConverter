@@ -1,27 +1,24 @@
-import { createAnnotateTabController } from './modules/tabs/annotate-tab.js?v=r-14bc2f09ca369715';
-import { createBulkTabController } from './modules/tabs/bulk-tab.js?v=r-14bc2f09ca369715';
-import { createRasterTabController } from './modules/tabs/raster-tab.js?v=r-14bc2f09ca369715';
-import { createSvgTabController } from './modules/tabs/svg-tab.js?v=r-14bc2f09ca369715';
-import { createLogoTabController } from './modules/tabs/logo-tab.js?v=r-14bc2f09ca369715';
-import { createPdfTabController } from './modules/tabs/pdf-tab.js?v=r-14bc2f09ca369715';
+import { createAnnotateTabController } from './modules/tabs/annotate-tab.js?v=r-98cf678db3f60f95';
+import { createBulkTabController } from './modules/tabs/bulk-tab.js?v=r-98cf678db3f60f95';
+import { createRasterTabController } from './modules/tabs/raster-tab.js?v=r-98cf678db3f60f95';
+import { createPdfTabController } from './modules/tabs/pdf-tab.js?v=r-98cf678db3f60f95';
 import {
     getDataUrlSize,
     getFileStem,
     getImageFormat,
     IMPORTABLE_IMAGE_PROMPT,
     isImportableImageFile,
-    normalizeImageBlob
-} from './modules/raster-utils.js?v=r-14bc2f09ca369715';
+    normalizeImageBlob,
+    sanitizeFileComponent
+} from './modules/raster-utils.js?v=r-98cf678db3f60f95';
 // Only the classifier is imported eagerly — it is a few string checks. The
 // ~1.4 MB libheif WebAssembly build behind decodeHeicToBlob stays unloaded
 // until the HEIC branch below actually asks for it.
-import { isHeicFile } from './modules/shared/heic.js?v=r-14bc2f09ca369715';
-import { createElements } from './modules/app-elements.js?v=r-14bc2f09ca369715';
-import { createState } from './modules/app-state.js?v=r-14bc2f09ca369715';
-import { applyTabCase } from './modules/tab-cases.js?v=r-14bc2f09ca369715';
-import { bindMagnetPocketControls } from './modules/shared/magnet-pocket-controls.js?v=r-14bc2f09ca369715';
-import { createSourceDisclosure, mountStageLayout } from './modules/stage-layout.js?v=r-14bc2f09ca369715';
-import { mountMakerStudios } from './modules/maker-studio-layout.js?v=r-14bc2f09ca369715';
+import { isHeicFile } from './modules/shared/heic.js?v=r-98cf678db3f60f95';
+import { createElements } from './modules/app-elements.js?v=r-98cf678db3f60f95';
+import { createState } from './modules/app-state.js?v=r-98cf678db3f60f95';
+import { applyTabCase } from './modules/tab-cases.js?v=r-98cf678db3f60f95';
+import { createSourceDisclosure, mountStageLayout } from './modules/stage-layout.js?v=r-98cf678db3f60f95';
 
 async function loadTabPartials() {
     const appVersion = window.__GENESIS_APP_VERSION__
@@ -36,24 +33,16 @@ async function loadTabPartials() {
         const tmp = document.createElement('div');
         tmp.innerHTML = html;
         const panel = tmp.querySelector(`#tab-${name}`);
-        const footer = tmp.querySelector('footer');
+        const footer = tmp.querySelector(':scope > footer');
         const panelSlot = document.getElementById(`tab-${name}-slot`);
         const footerSlot = document.getElementById(`footer-${name}-slot`);
-        if (panel && panelSlot) panelSlot.outerHTML = panel.outerHTML;
-        if (footer && footerSlot) footerSlot.outerHTML = footer.outerHTML;
+        if (panel && panelSlot) panelSlot.replaceWith(panel);
+        if (footer && footerSlot) footerSlot.replaceWith(footer);
     }));
 
 }
 
 async function initializeApplication() {
-    await loadTabPartials();
-
-    const elements = createElements();
-    const state = createState();
-    // Read-only inspection hook. Each tab owns its own 3D state while sharing
-    // one set of DOM controls, and that ownership is only observable from the
-    // state tree, so browser tests need a handle on it.
-    window.__GENESIS_APP_STATE__ = state;
     const TAB_SLUGS = Object.freeze({
         svg: '3d-obj',
         logo: 'logo',
@@ -69,6 +58,26 @@ async function initializeApplication() {
         if (slugMatch) return slugMatch;
         return Object.hasOwn(TAB_SLUGS, pageName) ? pageName : 'svg';
     }
+
+    const uses3D = tab => tab === 'svg' || tab === 'logo';
+    let runtime3D;
+    function prepare3D() {
+        // Keep the entire tracing/3MF dependency tree out of photo and PDF tools.
+        return runtime3D ??= Promise.all([
+            import('./modules/tabs/svg-tab.js?v=r-98cf678db3f60f95'),
+            import('./modules/tabs/logo-tab.js?v=r-98cf678db3f60f95'),
+            import('./modules/shared/magnet-pocket-controls.js?v=r-98cf678db3f60f95'),
+            import('./modules/maker-studio-layout.js?v=r-98cf678db3f60f95'),
+            import('./imagetracer_v1.2.6.js?v=r-98cf678db3f60f95'),
+            import('./three-setup.js?v=r-98cf678db3f60f95')
+        ]);
+    }
+    const initialTab = getTabFromPathname();
+    const [, initialMakerModules] = await Promise.all([loadTabPartials(), uses3D(initialTab) && prepare3D()]);
+    const elements = createElements();
+    const state = createState();
+    // Public inspection hook used by the tab isolation tests.
+    window.__GENESIS_APP_STATE__ = state;
 
     function syncTabSlug(target, historyMode) {
         const seoPages = JSON.parse(document.getElementById('seo-pages')?.textContent || '{}');
@@ -166,8 +175,8 @@ async function initializeApplication() {
         });
     }
 
-    async function fetchImageBlobWithProgress(url, onProgress) {
-        const response = await fetch(url);
+    async function fetchImageBlobWithProgress(url, onProgress, signal) {
+        const response = await fetch(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
         if (!response.ok) {
             throw new Error(`Failed to fetch image (${response.status}).`);
         }
@@ -266,7 +275,7 @@ async function initializeApplication() {
 
     function getImageBaseName() {
         const name = (state.originalImageUrl || 'image').split(/[\\/]/).pop() || 'image';
-        return name.replace(/\.[^/.]+$/, '') || 'image';
+        return sanitizeFileComponent(name);
     }
 
     function downloadBlob(blob, filename) {
@@ -277,19 +286,13 @@ async function initializeApplication() {
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        // Give the browser time to start reading the download (notably WebKit).
+        setTimeout(() => URL.revokeObjectURL(url), 30_000);
     }
 
     function downloadSVG(svgContent, baseName) {
         const blob = new Blob([svgContent], { type: 'image/svg+xml' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `${baseName || 'converted'}.svg`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        downloadBlob(blob, `${baseName || 'converted'}.svg`);
     }
 
     const rasterTab = createRasterTabController({
@@ -318,69 +321,79 @@ async function initializeApplication() {
 
     let svgTab = null;
     let logoTab = null;
-    bindMagnetPocketControls({
-        state,
-        controls: elements.shared3d,
-        onChange: () => {
-            if (state.activeTab === 'logo') {
-                logoTab?.updateFilteredPreview();
-            } else if (state.activeTab === 'svg') {
-                svgTab?.updateFilteredPreview();
+    function bindMakers([{ createSvgTabController }, { createLogoTabController },
+        { bindMagnetPocketControls }, { mountMakerStudios }]) {
+        bindMagnetPocketControls({
+            state,
+            controls: elements.shared3d,
+            onChange: () => {
+                if (state.activeTab === 'logo') {
+                    logoTab?.updateFilteredPreview();
+                } else if (state.activeTab === 'svg') {
+                    svgTab?.updateFilteredPreview();
+                }
             }
-        }
-    });
+        });
 
-    svgTab = createSvgTabController({
-        state,
-        sharedElements: {
-            sourceImage: elements.sourceImage,
-            outputSection: elements.outputSection,
-            statusText: elements.statusText,
-            resolutionNotice: elements.resolutionNotice
-        },
-        sidebarControls: elements.svg.sidebar,
-        previewElements: elements.svg.preview,
-        paletteElements: elements.svg.palette,
-        modelControls: elements.shared3d,
-        viewControls: elements.svg.preview3d,
-        exportElements: elements.svg.export,
-        showLoader,
-        syncWorkspaceView,
-        hasSingleImageLoaded,
-        updateSegmentedControlIndicator,
-        downloadBlob,
-        downloadSVG,
-        getImageBaseName,
-        onRasterImageLoaded: rasterTab.onSourceImageLoaded,
-        onRasterExportStateChanged: rasterTab.updateExportScaleDisplay
-    });
+        svgTab = createSvgTabController({
+            state,
+            sharedElements: {
+                sourceImage: elements.sourceImage,
+                outputSection: elements.outputSection,
+                statusText: elements.statusText,
+                resolutionNotice: elements.resolutionNotice
+            },
+            sidebarControls: elements.svg.sidebar,
+            previewElements: elements.svg.preview,
+            paletteElements: elements.svg.palette,
+            modelControls: elements.shared3d,
+            viewControls: elements.svg.preview3d,
+            exportElements: elements.svg.export,
+            showLoader,
+            syncWorkspaceView,
+            hasSingleImageLoaded,
+            updateSegmentedControlIndicator,
+            downloadBlob,
+            downloadSVG,
+            getImageBaseName,
+            onRasterImageLoaded: rasterTab.onSourceImageLoaded,
+            onRasterExportStateChanged: rasterTab.updateExportScaleDisplay
+        });
 
-    logoTab = createLogoTabController({
-        state,
-        ls: state.logo,
-        sharedElements: {
-            sourceImage: elements.sourceImage,
-            outputSection: elements.outputSection,
-            statusText: elements.statusText,
-            resolutionNotice: elements.resolutionNotice
-        },
-        sidebarControls: elements.logo.sidebar,
-        previewElements: elements.logo.preview,
-        paletteElements: elements.logo.palette,
-        modelControls: elements.shared3d,
-        viewControls: elements.logo.preview3d,
-        exportElements: elements.logo.export,
-        htmlElements: elements.logo.html,
-        showLoader,
-        syncWorkspaceView,
-        hasSingleImageLoaded,
-        updateSegmentedControlIndicator,
-        downloadBlob,
-        downloadSVG,
-        getImageBaseName,
-        onRasterImageLoaded: rasterTab.onSourceImageLoaded,
-        onRasterExportStateChanged: rasterTab.updateExportScaleDisplay
-    });
+        logoTab = createLogoTabController({
+            state,
+            ls: state.logo,
+            sharedElements: {
+                sourceImage: elements.sourceImage,
+                outputSection: elements.outputSection,
+                statusText: elements.statusText,
+                resolutionNotice: elements.resolutionNotice
+            },
+            sidebarControls: elements.logo.sidebar,
+            previewElements: elements.logo.preview,
+            paletteElements: elements.logo.palette,
+            modelControls: elements.shared3d,
+            viewControls: elements.logo.preview3d,
+            exportElements: elements.logo.export,
+            htmlElements: elements.logo.html,
+            showLoader,
+            syncWorkspaceView,
+            hasSingleImageLoaded,
+            updateSegmentedControlIndicator,
+            downloadBlob,
+            downloadSVG,
+            getImageBaseName,
+            onRasterImageLoaded: rasterTab.onSourceImageLoaded,
+            onRasterExportStateChanged: rasterTab.updateExportScaleDisplay
+        });
+
+        svgTab.bindEvents();
+        logoTab.bindEvents();
+        makerStudios = mountMakerStudios();
+        if (hasSingleImageLoaded()) makerStudios.imageLoaded?.(state.originalImageUrl);
+        svgTab.syncTraceControlUi();
+        logoTab.syncTraceControlUi();
+    }
 
     const pdfTab = createPdfTabController({
         state,
@@ -389,7 +402,38 @@ async function initializeApplication() {
         downloadBlob
     });
 
+    let navigation = 0;
+    async function navigate(target, historyMode) {
+        const request = ++navigation;
+        if (uses3D(target) && !svgTab) {
+            const notice = document.getElementById('workspace-drop-notice');
+            if (notice) notice.textContent = 'Opening the 3D viewer…';
+            try {
+                const modules = await prepare3D();
+                if (request !== navigation) return;
+                bindMakers(modules);
+            } catch {
+                runtime3D = null;
+                if (request !== navigation) return;
+                if (historyMode === null) syncTabSlug(state.activeTab, 'replace');
+                if (notice) notice.textContent = 'The 3D viewer could not load. Check your connection and reopen the tool.';
+                return;
+            }
+            if (request !== navigation) return;
+        }
+        const changed = state.activeTab !== target;
+        switchExportTab(target, { historyMode });
+        if (changed && historyMode === 'push') document.querySelector('[data-case-title]')?.focus();
+    }
+
     function switchExportTab(target, { historyMode = null } = {}) {
+        if (state.activeTab !== target) cancelImageImport();
+        if (state.activeTab !== target && elements.statusText) {
+            elements.statusText.textContent = '';
+            if (['raster', 'annotate'].includes(target) && hasSingleImageLoaded()) {
+                elements.statusText.textContent = state.originalImageUrl;
+            }
+        }
         state.activeTab = target;
         syncTabSlug(target, historyMode);
 
@@ -444,6 +488,7 @@ async function initializeApplication() {
         state.sourceGeneration = (state.sourceGeneration || 0) + 1;
 
         elements.sourceImage.src = src;
+        document.getElementById('toggle-image-url')?.setAttribute('aria-expanded', 'false');
         makerStudios.imageLoaded?.(name);
         // Only the active Logo tab mirrors the import. Copying it while another
         // tab is active leaked that tab's image into the Logo workspace.
@@ -496,13 +541,75 @@ async function initializeApplication() {
             : reason;
     }
 
+    // File reads, HEIC conversion, and link requests may finish out of order.
+    // Only the current job owns the source image, progress and loading overlay.
+    const cancelImportButton = document.getElementById('cancel-image-import');
+    let imageJob;
+    function cancelImageImport(message) {
+        if (!imageJob) return;
+        imageJob.abort();
+        imageJob = null;
+        cancelImportButton.hidden = true;
+        showLoader(false);
+        if (message) reportImageImportFailure(message);
+    }
+
+    function beginImageImport() {
+        cancelImageImport();
+        const job = imageJob = new AbortController();
+        cancelImportButton.hidden = false;
+        return job;
+    }
+
+    function finishImageImport(job) {
+        if (imageJob !== job) return;
+        imageJob = null;
+        cancelImportButton.hidden = true;
+    }
+
+    // Only ask once the replacement has decoded. All image tools share
+    // this source, including editors currently out of view.
+    function canReplacePicture(job) {
+        if (job.signal.aborted) return false;
+        if (!hasSingleImageLoaded()) return true;
+        const changed = [];
+        if (rasterTab.hasEdits()) changed.push('Raster');
+        if (annotateTab.hasEdits()) changed.push('Annotate');
+        if (!changed.length) return true;
+        const dialog = document.getElementById('replace-picture');
+        const message = `You have unsaved changes in ${changed.join(' and ')}. Replacing this picture will clear those changes. Your original file stays the same.`;
+        showLoader(false);
+        cancelImportButton.hidden = true;
+        dialog.querySelector('p').textContent = message;
+        dialog.returnValue = 'keep';
+        return new Promise(resolve => {
+            const dismiss = () => dialog.close('keep');
+            dialog.addEventListener('close', () => {
+                job.signal.removeEventListener('abort', dismiss);
+                const replace = !job.signal.aborted && dialog.returnValue === 'replace';
+                if (!job.signal.aborted && !replace) elements.statusText.textContent = 'Your edits are still here.';
+                resolve(replace);
+            }, { once: true });
+            job.signal.addEventListener('abort', dismiss, { once: true });
+            dialog.showModal();
+        });
+    }
+
+    cancelImportButton.addEventListener('click', () => cancelImageImport('Import canceled.'));
+    document.addEventListener('keydown', event => {
+        if (imageJob && event.key === 'Escape') {
+            event.preventDefault();
+            cancelImageImport('Import canceled.');
+        }
+    }, true);
+
     // Decodes a HEIC/HEIF blob to a PNG File so the rest of the import pipeline
     // (data URL -> <img> -> every tab) never has to know HEIC exists. The
     // decoder module is pulled in here, on first use, so the WebAssembly build
     // is never downloaded by visitors who only import PNG/JPG.
     async function convertHeicForImport(file, updateImportProgress, progress = 0.08) {
         updateImportProgress(progress, `Converting ${file.name || 'image'} from HEIC`);
-        const { decodeHeicToBlob } = await import('./modules/shared/heic.js?v=r-14bc2f09ca369715');
+        const { decodeHeicToBlob } = await import('./modules/shared/heic.js?v=r-98cf678db3f60f95');
         const pngBlob = await decodeHeicToBlob(file, 'image/png');
         const pngName = `${getFileStem(file.name || 'image')}.png`;
         return new File([pngBlob], pngName, { type: 'image/png' });
@@ -510,12 +617,15 @@ async function initializeApplication() {
 
     async function handleImportedFile(file) {
         if (!isImportableImageFile(file)) {
+            cancelImageImport();
             reportImageImportFailure(`Unsupported file. Import supports ${IMPORTABLE_IMAGE_PROMPT}.`);
             return;
         }
 
+        const job = beginImageImport();
         try {
             const updateImportProgress = (progress, subtitle) => {
+                if (job.signal.aborted) return;
                 showLoader(true, {
                     title: 'Loading Image...',
                     subtitle,
@@ -530,6 +640,7 @@ async function initializeApplication() {
             const importSource = isHeicFile(file)
                 ? await convertHeicForImport(file, updateImportProgress)
                 : file;
+            if (job.signal.aborted) return;
             const normalizedFile = normalizeImageBlob(importSource, importSource.name);
             updateImportProgress(0.15, `Reading ${file.name}`);
             const dataUrl = await readBlobAsDataUrl(normalizedFile, {
@@ -537,22 +648,34 @@ async function initializeApplication() {
                     updateImportProgress(0.15 + (progress * 0.6), `Reading ${file.name}`);
                 }
             });
+            if (job.signal.aborted) return;
             updateImportProgress(0.82, `Validating ${file.name}`);
             await validateImageSource(dataUrl);
+            if (!(await canReplacePicture(job)) || job.signal.aborted) return;
             updateImportProgress(0.96, `Rendering ${file.name}`);
             loadImage(dataUrl, file.name, { format: getImageFormat(file.name, null), size: file.size });
             rememberRestorableSource(file);
             elements.statusText.textContent = `${file.name} loaded.`;
         } catch (error) {
-            console.error('Local image load error:', error);
+            if (job.signal.aborted) return;
             reportImageImportFailure(error.message || `Failed to load image. Supported imports include ${IMPORTABLE_IMAGE_PROMPT}.`);
             showLoader(false);
+        } finally {
+            finishImageImport(job);
         }
     }
 
     async function loadImageFromUrl(url) {
+        if (!/^(https?:\/\/|data:image\/)/i.test(url)) {
+            cancelImageImport();
+            reportImageImportFailure('Use a direct image link starting with https:// or choose a photo from your device.');
+            return;
+        }
+        const job = beginImageImport();
+        let timeout;
         const displayName = getImportDisplayName(url);
         const updateImportProgress = (progress, subtitle) => {
+            if (job.signal.aborted) return;
             showLoader(true, {
                 title: 'Loading Image...',
                 subtitle,
@@ -568,12 +691,17 @@ async function initializeApplication() {
                 dataUrl = url;
                 updateImportProgress(0.75, 'Reading pasted image');
             } else {
+                timeout = setTimeout(() => {
+                    if (imageJob === job) cancelImageImport('That link took too long. Save the picture and choose it from your device.');
+                }, 20000);
                 let blob = normalizeImageBlob(
                     await fetchImageBlobWithProgress(url, (progress) => {
                         updateImportProgress(0.1 + (progress * 0.6), `Fetching ${displayName}`);
-                    }),
+                    }, job.signal),
                     displayName
                 );
+                clearTimeout(timeout);
+                if (job.signal.aborted) return;
                 if (isHeicFile({ name: displayName, type: blob.type })) {
                     blob = await convertHeicForImport(
                         new File([blob], displayName, { type: blob.type || 'image/heic' }),
@@ -581,6 +709,7 @@ async function initializeApplication() {
                         0.72
                     );
                 }
+                if (job.signal.aborted) return;
                 updateImportProgress(0.78, `Reading ${displayName}`);
                 dataUrl = await readBlobAsDataUrl(blob, {
                     onProgress: (progress) => {
@@ -588,18 +717,23 @@ async function initializeApplication() {
                     }
                 });
             }
+            if (job.signal.aborted) return;
             updateImportProgress(0.94, `Validating ${displayName}`);
             await validateImageSource(dataUrl);
+            if (!(await canReplacePicture(job)) || job.signal.aborted) return;
             updateImportProgress(0.98, `Rendering ${displayName}`);
             loadImage(dataUrl, displayName);
             // Do not hold a second in-memory copy of fetched bytes for the page's
             // lifetime; Genesis ID rebuilds the file from the source image instead.
             rememberRestorableSource(null);
             elements.statusText.textContent = `${displayName} loaded.`;
-        } catch (error) {
-            console.error('URL load error:', error);
-            reportImageImportFailure(error.message || `Failed to load image from URL. Supported imports include ${IMPORTABLE_IMAGE_PROMPT}.`);
+        } catch {
+            if (job.signal.aborted) return;
+            reportImageImportFailure('This link could not open as a picture. Save the picture and choose it from your device.');
             showLoader(false);
+        } finally {
+            clearTimeout(timeout);
+            finishImageImport(job);
         }
     }
 
@@ -609,33 +743,33 @@ async function initializeApplication() {
         const source = document.getElementById('workspace-source-controls');
         const notice = document.getElementById('workspace-drop-notice');
         const legacyTarget = document.getElementById('svg-preview-import-overlay');
-        const makerSources = elements.workspace.querySelectorAll('[data-maker-source-drop]');
+        const zones = '#workspace-source-controls, #svg-preview-import-overlay, [data-maker-source-drop]';
         const isTransfer = (event) => [...(event.dataTransfer?.types || [])].some(type => (
             type === 'Files' || type === 'text/uri-list' || type === 'text/plain'
         ));
         const ownsImageDrop = (target) => {
-            if (state.activeTab === 'pdf' || state.activeTab === 'bulk') return false;
+            if (state.activeTab === 'pdf') return false;
+            if (state.activeTab === 'bulk') return source?.contains(target);
             if (state.activeTab === 'logo' && state.logo?.htmlModeActive) return false;
             return source?.contains(target) || target.closest?.('[data-maker-source-drop]')
                 || (state.activeTab === 'svg' && legacyTarget?.contains(target));
         };
         const finishDrag = () => {
-            source?.classList.remove('drag-over');
-            legacyTarget?.classList.remove('drag-over');
-            makerSources.forEach(bar => bar.classList.remove('drag-over'));
+            elements.workspace.querySelectorAll(zones).forEach(zone => zone.classList.remove('drag-over'));
         };
         window.addEventListener('dragend', finishDrag);
-        for (const dropzone of [source, legacyTarget, ...makerSources].filter(Boolean)) {
-            dropzone.addEventListener('dragover', (event) => {
-                if (!isTransfer(event) || !ownsImageDrop(event.target)) return;
-                event.preventDefault();
-                event.dataTransfer.dropEffect = 'copy';
-                dropzone.classList.add('drag-over');
-            });
-            dropzone.addEventListener('dragleave', (event) => {
-                if (!dropzone.contains(event.relatedTarget)) dropzone.classList.remove('drag-over');
-            });
-        }
+        // Maker drop targets are mounted the first time a 3D tool is opened.
+        elements.workspace.addEventListener('dragover', event => {
+            const zone = event.target.closest?.(zones);
+            if (!zone || !isTransfer(event) || !ownsImageDrop(event.target)) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'copy';
+            zone.classList.add('drag-over');
+        });
+        elements.workspace.addEventListener('dragleave', event => {
+            const zone = event.target.closest?.(zones);
+            if (zone && !zone.contains(event.relatedTarget)) zone.classList.remove('drag-over');
+        });
         elements.workspace.addEventListener('drop', (event) => {
             if (!isTransfer(event) || event.defaultPrevented) return;
             event.preventDefault();
@@ -645,7 +779,7 @@ async function initializeApplication() {
                     notice.textContent = state.activeTab === 'pdf'
                         ? 'Drop the file on the selected PDF tool’s file chooser.'
                         : state.activeTab === 'bulk'
-                            ? 'Use Choose Folder to add a batch of images.'
+                            ? 'Drop photos on Add photos, or use Choose images.'
                             : state.activeTab === 'logo' && state.logo?.htmlModeActive
                                 ? 'Switch to Image to import a source logo.'
                                 : 'Drop images on the file chooser above the work area.';
@@ -655,6 +789,11 @@ async function initializeApplication() {
             notice?.replaceChildren();
 
             const dt = event.dataTransfer;
+            if (state.activeTab === 'bulk') {
+                if (dt?.files?.length) void bulkTab.handleFolderSelection([...dt.files], { loose: true });
+                else if (notice) notice.textContent = 'Drop image files here. To add a folder, use Choose folder.';
+                return;
+            }
             if (dt?.files?.length) {
                 const file = Array.from(dt.files).find(isImportableImageFile);
                 if (file) {
@@ -682,10 +821,40 @@ async function initializeApplication() {
     }
 
     function bindAppEvents() {
+        const example = document.getElementById('try-image');
+        example?.addEventListener('click', async () => {
+            const tool = state.activeTab;
+            const generation = state.sourceGeneration;
+            const batch = state.bulk.files;
+            example.disabled = true;
+            try {
+                const { makeExampleImage } = await import('./modules/shared/example-art.js?v=r-98cf678db3f60f95');
+                const files = await Promise.all((tool === 'bulk' ? [0, 1] : [0]).map(makeExampleImage));
+                if (tool !== state.activeTab || state.sourceGeneration !== generation || state.bulk.files !== batch) return;
+                if (tool === 'bulk') await bulkTab.handleFolderSelection(files, { loose: true });
+                else await handleImportedFile(files[0]);
+            } catch {
+                elements.statusText.textContent = 'The example could not open. Choose a picture from your device.';
+            } finally {
+                example.disabled = false;
+            }
+        });
+        document.addEventListener('paste', event => {
+            if (event.defaultPrevented || !['svg', 'annotate', 'raster'].includes(state.activeTab)) return;
+            if (event.target.closest?.('input, textarea, select, [contenteditable]')) return;
+            const image = [...(event.clipboardData?.files || [])].find(isImportableImageFile);
+            if (!image) return;
+            if (hasSingleImageLoaded() || imageJob) return;
+            event.preventDefault();
+            void handleImportedFile(image);
+        });
         if (elements.importBtn) {
             elements.importBtn.addEventListener('click', () => {
+                // WebKit doesn't focus a button on pointer activation. Keep the
+                // starting point even if the system picker closes with no file.
+                elements.importBtn.focus({ preventScroll: true });
                 if (state.activeTab === 'bulk') {
-                    elements.bulkFolderInput?.click();
+                    (document.getElementById('bulk-files-input') || elements.bulkFolderInput)?.click();
                     return;
                 }
                 elements.fileInput?.click();
@@ -701,7 +870,7 @@ async function initializeApplication() {
                 event.target.value = '';
             });
             elements.fileInput.addEventListener('cancel', () => {
-                if (!['raster', 'annotate'].includes(state.activeTab) || !hasSingleImageLoaded()) return;
+                if (!['raster', 'annotate'].includes(state.activeTab)) return;
                 // Restore the native picker's trigger without moving the page.
                 elements.importBtn?.focus({ preventScroll: true });
             });
@@ -727,11 +896,26 @@ async function initializeApplication() {
         }
 
         if (elements.loadUrlBtn) {
+            const linkToggle = document.getElementById('toggle-image-url');
+            linkToggle?.addEventListener('click', () => {
+                const open = linkToggle.getAttribute('aria-expanded') !== 'true';
+                linkToggle.setAttribute('aria-expanded', String(open));
+                if (open) elements.urlInput?.focus();
+            });
             elements.loadUrlBtn.addEventListener('click', () => {
                 const url = elements.urlInput.value.trim();
                 if (url) loadImageFromUrl(url);
+                else {
+                    elements.urlInput.focus();
+                    reportImageImportFailure('Paste a direct image link first, or choose a picture from your device.');
+                }
             });
             elements.urlInput?.addEventListener('keydown', (event) => {
+                if (event.key === 'Escape' && !event.isComposing && linkToggle?.offsetWidth) {
+                    linkToggle.setAttribute('aria-expanded', 'false');
+                    linkToggle.focus();
+                    return;
+                }
                 if (event.key !== 'Enter' || event.isComposing) return;
                 event.preventDefault();
                 elements.loadUrlBtn.click();
@@ -743,15 +927,12 @@ async function initializeApplication() {
                 // Real links still support open-in-new-tab and no-JS navigation.
                 if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                 event.preventDefault();
-                const target = btn.dataset.tab;
-                const isNewChapter = state.activeTab !== target;
-                switchExportTab(target, { historyMode: 'push' });
-                if (isNewChapter) document.querySelector('[data-case-title]')?.focus();
+                void navigate(btn.dataset.tab, 'push');
             });
         });
 
         window.addEventListener('popstate', () => {
-            switchExportTab(getTabFromPathname());
+            void navigate(getTabFromPathname(), null);
         });
     }
 
@@ -800,30 +981,26 @@ async function initializeApplication() {
         rasterTab.bindEvents();
         annotateTab.bindEvents();
         bulkTab.bindEvents();
-        svgTab.bindEvents();
-        logoTab.bindEvents();
         pdfTab.bindEvents();
         // Capture controller node lists and bind handlers before reparenting.
         mountStageLayout();
         syncSourceDisclosure = createSourceDisclosure();
-        makerStudios = mountMakerStudios();
+        if (initialMakerModules) bindMakers(initialMakerModules);
         setupWorkspaceDragAndDrop();
 
         // SVG and Logo own their active 3D pipelines. Other tabs still need one
         // source-load completion path so the import overlay cannot remain open.
         elements.sourceImage?.addEventListener('load', () => {
+            annotateTab.onSourceImageLoaded();
             if (state.activeTab === 'svg' || state.activeTab === 'logo') return;
             rasterTab.onSourceImageLoaded();
-            annotateTab.onSourceImageLoaded();
             showLoader(false);
         });
 
         // Named HTML entrypoints canonicalize to each tab's clean slug.
-        switchExportTab(getTabFromPathname(), { historyMode: 'replace' });
+        switchExportTab(initialTab, { historyMode: 'replace' });
         rasterTab.setExportScale(state.exportScale);
         bulkTab.setExportScale(state.bulk.exportScale);
-        svgTab.syncTraceControlUi();
-        logoTab.syncTraceControlUi();
         rasterTab.updateExportScaleDisplay();
         applyCurrentTabCase();
         syncWorkspaceView();

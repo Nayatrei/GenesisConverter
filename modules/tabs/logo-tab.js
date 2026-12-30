@@ -1,46 +1,44 @@
-import { SLIDER_TOOLTIPS } from '../config.js?v=r-14bc2f09ca369715';
-import { createObjPreview } from '../preview3d.js?v=r-14bc2f09ca369715';
-import { createObjExporter } from '../export3d.js?v=r-14bc2f09ca369715';
+import { SLIDER_TOOLTIPS } from '../config.js?v=r-98cf678db3f60f95';
+import { createObjPreview } from '../preview3d.js?v=r-98cf678db3f60f95';
+import { createObjExporter } from '../export3d.js?v=r-98cf678db3f60f95';
 import {
-    hasTransparentPixels,
-    markTransparentPixels,
+    quantizeArtwork,
     quantizeImageDataToFixedPalette,
-    remapQuantizedPaletteToColors,
-    stripTransparentPalette
-} from '../shared/image-utils.js?v=r-14bc2f09ca369715';
-import { debounce, layerHasPaths, buildTracedataSubset, createMergedTracedata, assess3DPrintQuality } from '../shared/trace-utils.js?v=r-14bc2f09ca369715';
-import { saveInitialSliderValues, updateAllSliderDisplays, resetSlidersToInitial } from '../shared/slider-manager.js?v=r-14bc2f09ca369715';
-import { createZoomPanController } from '../shared/zoom-pan.js?v=r-14bc2f09ca369715';
-import { svgToPng } from '../shared/svg-renderer.js?v=r-14bc2f09ca369715';
-import { createPaletteManager } from '../shared/palette-manager.js?v=r-14bc2f09ca369715';
-import { buildWeldedSilhouetteSvgString } from '../shared/silhouette-builder.js?v=r-14bc2f09ca369715';
-import { formatObjScalePercent } from '../obj-scale.js?v=r-14bc2f09ca369715';
-import { createHtmlEditor, extractDeclaredHtmlColors, SOURCE_ONLY_STATUS } from './logo/html-editor.js?v=r-14bc2f09ca369715';
+    remapQuantizedPaletteToColors
+} from '../shared/image-utils.js?v=r-98cf678db3f60f95';
+import { debounce, layerHasPaths, buildTracedataSubset, createMergedTracedata, assess3DPrintQuality } from '../shared/trace-utils.js?v=r-98cf678db3f60f95';
+import { saveInitialSliderValues, updateAllSliderDisplays, resetSlidersToInitial } from '../shared/slider-manager.js?v=r-98cf678db3f60f95';
+import { createZoomPanController } from '../shared/zoom-pan.js?v=r-98cf678db3f60f95';
+import { svgToPng } from '../shared/svg-renderer.js?v=r-98cf678db3f60f95';
+import { createPaletteManager } from '../shared/palette-manager.js?v=r-98cf678db3f60f95';
+import { buildWeldedSilhouetteSvgString } from '../shared/silhouette-builder.js?v=r-98cf678db3f60f95';
+import { formatObjScalePercent } from '../obj-scale.js?v=r-98cf678db3f60f95';
+import { createHtmlEditor, extractDeclaredHtmlColors, SOURCE_ONLY_STATUS } from './logo/html-editor.js?v=r-98cf678db3f60f95';
 import {
     DEFAULT_LOGO_PRESET_ID,
     LOGO_PRESETS,
     assessLogoPresetFit,
     buildLogoPresetMarkup,
     getLogoPreset
-} from './logo/logo-presets.js?v=r-14bc2f09ca369715';
-import { createAutoWorkingImageFromSource } from '../raster-utils.js?v=r-14bc2f09ca369715';
-import { canAttemptBambuLaunch } from '../bambu-bridge.js?v=r-14bc2f09ca369715';
+} from './logo/logo-presets.js?v=r-98cf678db3f60f95';
+import { createAutoWorkingImageFromSource } from '../raster-utils.js?v=r-98cf678db3f60f95';
+import { canAttemptBambuLaunch } from '../bambu-bridge.js?v=r-98cf678db3f60f95';
 import {
     buildTraceOptions,
     cycleTracePreset,
     estimateMeaningfulColorCount,
     getColorCountNoticeMessage,
     readTraceControls
-} from '../shared/trace-controls.js?v=r-14bc2f09ca369715';
-import { setMakerWorkflow, updateMakerPreflight } from '../shared/maker-workflow.js?v=r-14bc2f09ca369715';
+} from '../shared/trace-controls.js?v=r-98cf678db3f60f95';
+import { setMakerWorkflow, updateMakerPreflight } from '../shared/maker-workflow.js?v=r-98cf678db3f60f95';
 import {
     applyAmsPrintStylePreset,
     renderAmsPrintStyleChange,
     syncAmsPrintStyleControls,
     toggleFaceDownPrintStyle
-} from '../shared/ams-print-style.js?v=r-14bc2f09ca369715';
-import { yieldToBrowser } from '../shared/bambu-send-progress.js?v=r-14bc2f09ca369715';
-import { syncShared3dControls } from '../shared/ui-syncer.js?v=r-14bc2f09ca369715';
+} from '../shared/ams-print-style.js?v=r-98cf678db3f60f95';
+import { yieldToBrowser } from '../shared/bambu-send-progress.js?v=r-98cf678db3f60f95';
+import { syncShared3dControls } from '../shared/ui-syncer.js?v=r-98cf678db3f60f95';
 
 export function createLogoTabController({
     state,
@@ -79,6 +77,16 @@ export function createLogoTabController({
     setMakerWorkflow(le.workflow, 'source');
     let previewGenerationPromise = null;
     let previewGenerationQueued = false;
+    let designRevision = 0;
+    let renderingRevision = 0;
+
+    function invalidateDesign() {
+        designRevision++;
+        ls.colorsAnalyzed = false;
+        ls.quantizedData = null;
+        disableDownloadButtons();
+        resetBambuSendProgress();
+    }
 
     function getBuilderValues() {
         return {
@@ -248,16 +256,22 @@ export function createLogoTabController({
 
     // ── Debounced re-trace ─────────────────────────────────────────────────────
 
-    const runDebouncedGeneratePreview = debounce(() => {
-        if (!ls.colorsAnalyzed || !hasLogoSourceLoaded()) return;
+    const runDebouncedGeneratePreview = debounce((revision) => {
+        if (revision !== designRevision || !ls.colorsAnalyzed || !hasLogoSourceLoaded()) return;
+        if (state.activeTab !== 'logo') {
+            ls.colorsAnalyzed = false;
+            return;
+        }
         void generatePreviewClick().catch(() => {});
     });
 
     function debounceGeneratePreview() {
         if (!ls.colorsAnalyzed || !hasLogoSourceLoaded()) return;
+        disableDownloadButtons();
+        resetBambuSendProgress();
         if (le.generatePreviewBtn) le.generatePreviewBtn.disabled = true;
         setMakerWorkflow(le.workflow, 'layers', { tone: 'processing' });
-        runDebouncedGeneratePreview();
+        runDebouncedGeneratePreview(designRevision);
     }
 
     function syncTraceControlMode() {
@@ -483,6 +497,7 @@ export function createLogoTabController({
 
         return new Promise((resolve, reject) => {
             setTimeout(async () => {
+                if (renderingRevision !== designRevision) return resolve();
                 try {
                     const imageData = ls.htmlModeActive
                         ? (() => {
@@ -507,13 +522,7 @@ export function createLogoTabController({
                     if (ls.htmlModeActive && declaredHtmlColors.length > 0) {
                         ls.quantizedData = quantizeImageDataToFixedPalette(imageData, declaredHtmlColors);
                     } else {
-                        ls.quantizedData = tracer.colorquantization(imageData, options);
-                        if (hasTransparentPixels(imageData)) {
-                            markTransparentPixels(ls.quantizedData, imageData);
-                            stripTransparentPalette(ls.quantizedData);
-                        } else {
-                            ls.quantizedData.palette.forEach(c => { c.a = 255; });
-                        }
+                        ls.quantizedData = quantizeArtwork(imageData, options, tracer);
                     }
 
                     if (!ls.quantizedData?.palette) throw new Error('Color analysis failed.');
@@ -527,7 +536,7 @@ export function createLogoTabController({
                         remapQuantizedPaletteToColors(ls.quantizedData, declaredHtmlColors);
                     }
 
-                    if (!ls.quantizedData.palette.length) throw new Error('No opaque pixels found.');
+                    if (!ls.quantizedData.palette.length) throw new Error('This picture is fully transparent. Choose one with a visible shape.');
                     resolve();
                 } catch (error) {
                     console.error('Color analysis error:', error);
@@ -548,6 +557,8 @@ export function createLogoTabController({
 
     async function runPreviewGeneration() {
         if (!hasLogoSourceLoaded()) return;
+        renderingRevision = designRevision;
+        disableDownloadButtons();
         resetBambuSendProgress();
         ls.layerThicknessById = {};
         queueAutoBaseSelection();
@@ -561,13 +572,18 @@ export function createLogoTabController({
             } else {
                 ls.lastOptions = options;
             }
+            if (renderingRevision !== designRevision) return;
             ls.colorsAnalyzed = true;
             await traceVectorPaths();
+            if (renderingRevision !== designRevision) return;
             ls.tracedSourceGeneration = state.sourceGeneration;
         } catch (error) {
             ls.colorsAnalyzed = false;
             setMakerWorkflow(le.workflow, 'layers', { tone: 'error' });
             throw error;
+        } finally {
+            // A name edit can supersede color analysis before the trace starts.
+            if (renderingRevision !== designRevision && state.activeTab === 'logo') showLoader(false);
         }
     }
 
@@ -604,7 +620,9 @@ export function createLogoTabController({
         elements: sharedElements,
         syncWorkspaceView,
         generatePreviewClick,
-        onModeChanged: syncTraceControlMode
+        onModeChanged: syncTraceControlMode,
+        onDesignChanged: invalidateDesign,
+        isActive: () => state.activeTab === 'logo'
     });
 
     // ── Layer helpers ──────────────────────────────────────────────────────────
@@ -723,6 +741,7 @@ export function createLogoTabController({
         return new Promise((resolve, reject) => {
             setTimeout(async () => {
                 try {
+                    if (renderingRevision !== designRevision) return resolve();
                     const options = ls.lastOptions || buildOptimizedOptions({ htmlDeclaredColors: ls.htmlDeclaredColors });
                     ls.lastOptions = options;
 
@@ -748,12 +767,16 @@ export function createLogoTabController({
                             progress: 0.22 + (((colornum + 1) / Math.max(1, ii.palette.length)) * 0.34)
                         });
                         await yieldToBrowser();
+                        if (renderingRevision !== designRevision) return resolve();
                     }
 
                     if (ls.htmlModeActive) {
                         cleanupHtmlBackgroundLayer(tracedata);
                     }
 
+                    if (!tracedata.layers.some(layerHasPaths)) {
+                        throw new Error('No visible shapes found. Add a name or choose a picture with a solid shape.');
+                    }
                     ls.tracedata = tracedata;
                     showLoader(true, {
                         title: 'Building the 3D logo…',
@@ -761,6 +784,7 @@ export function createLogoTabController({
                         progress: 0.62
                     });
                     await yieldToBrowser();
+                    if (renderingRevision !== designRevision) return resolve();
                     ls.silhouetteSvgString = buildWeldedSilhouetteSvgString({
                         tracedata: ls.tracedata,
                         layerIndices: getVisibleLayerIndices(),
@@ -782,13 +806,16 @@ export function createLogoTabController({
                         progress: 0.72
                     });
                     await yieldToBrowser();
+                    if (renderingRevision !== designRevision) return resolve();
                     await renderPreviews();
+                    if (renderingRevision !== designRevision) return resolve();
                     showLoader(true, {
                         title: 'Building the 3D logo…',
                         subtitle: 'Generating print geometry.',
                         progress: 0.82
                     });
                     await yieldToBrowser();
+                    if (renderingRevision !== designRevision) return resolve();
                     const modelReady = updateFilteredPreview();
                     if (!modelReady) throw new Error('The 3D preview could not be generated. Adjust the logo settings and try again.');
 
@@ -826,11 +853,13 @@ export function createLogoTabController({
 
     async function renderPreviews() {
         if (!ls.tracedata || !le.svgPreview) return;
+        const revision = designRevision;
         try {
             const visibleIndices = getVisibleLayerIndices();
             const previewData = buildTracedataSubset(ls.tracedata, visibleIndices);
             const svgString = tracer.getsvgstring(previewData, ls.lastOptions);
             const pngDataUrl = await svgToPng(svgString, null, null, true, le.previewResolution);
+            if (revision !== designRevision) return;
             le.svgPreview.src = pngDataUrl;
             le.svgPreview.style.display = 'block';
         } catch (error) {
@@ -875,6 +904,7 @@ export function createLogoTabController({
     }
 
     function enableDownloadButtons() {
+        if (renderingRevision !== designRevision || previewGenerationQueued) return;
         [
             le.exportObjBtn,
             le.export3mfBtn,
@@ -905,16 +935,12 @@ export function createLogoTabController({
             return;
         }
 
-        resetBambuSendProgress();
         // A new image always drops HTML mode so the pipeline traces the bitmap next time Logo opens.
         if (ls.htmlModeActive) {
             htmlEditor.setHtmlMode(false);
         }
-        ls.htmlDeclaredColors = [];
-
-        if (le.svgSourceMirror && le.sourceImage.src) {
-            le.svgSourceMirror.src = le.sourceImage.src;
-        }
+        designRevision++;
+        resetForNewSource();
 
         const w = le.sourceImage.naturalWidth;
         const h = le.sourceImage.naturalHeight;
@@ -932,8 +958,7 @@ export function createLogoTabController({
         void generatePreviewClick().catch(() => {});
     }
 
-    // Drops everything traced from a previous source image. Only ever called on
-    // activation, so an inactive tab never races the tab that owns the import.
+    // Same-size replacements still need a fresh palette, trace and 3D model.
     function resetForNewSource() {
         ls.tracedata = null;
         ls.quantizedData = null;
@@ -978,6 +1003,10 @@ export function createLogoTabController({
         }
         syncShared3dControlsForTab();
         if (ls.htmlModeActive) {
+            if (htmlEditor.hasPendingEdit()) {
+                void htmlEditor.triggerHtmlRender();
+                return;
+            }
             if (ls.colorsAnalyzed) {
                 setMakerWorkflow(le.workflow, 'export');
                 renderObjModelOnly();
@@ -1325,18 +1354,22 @@ export function createLogoTabController({
         le.htmlModeButtons?.forEach((button) => {
             button.addEventListener('click', () => {
                 const htmlMode = button.dataset.logoSourceMode === 'html';
+                const changed = htmlMode !== ls.htmlModeActive;
                 htmlEditor.setHtmlMode(htmlMode);
                 if (htmlMode && le.htmlInput?.value.trim()) {
                     htmlEditor.scheduleHtmlRender();
                 } else if (!htmlMode && !hasSingleImageLoaded()) {
                     document.getElementById('import-btn')?.click();
+                } else if (!htmlMode && changed) {
+                    resetForNewSource();
+                    onTabActivated();
                 }
             });
         });
 
         if (le.htmlRenderBtn) {
             le.htmlRenderBtn.addEventListener('click', () => {
-                if (le.htmlInput?.value.trim()) htmlEditor.triggerHtmlRender();
+                htmlEditor.triggerHtmlRender();
             });
         }
 
@@ -1351,8 +1384,8 @@ export function createLogoTabController({
                 le.htmlWidthLabel.textContent = `${le.htmlWidthSlider.value}px`;
                 if (ls.htmlModeActive && le.htmlInput?.value.trim()) {
                     // Immediately re-render source preview at new width, debounce full pipeline
-                    htmlEditor.triggerSourcePreview();
                     htmlEditor.scheduleHtmlRender();
+                    htmlEditor.triggerSourcePreview();
                 }
             });
         }

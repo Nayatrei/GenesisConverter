@@ -1,7 +1,8 @@
-import { SLIDER_TOOLTIPS } from '../config.js?v=r-14bc2f09ca369715';
-import { createObjPreview } from '../preview3d.js?v=r-14bc2f09ca369715';
-import { createObjExporter } from '../export3d.js?v=r-14bc2f09ca369715';
-import { hasTransparentPixels, markTransparentPixels, stripTransparentPalette } from '../shared/image-utils.js?v=r-14bc2f09ca369715';
+import { downloadFileSet } from '../shared/zip.js?v=r-98cf678db3f60f95';
+import { SLIDER_TOOLTIPS } from '../config.js?v=r-98cf678db3f60f95';
+import { createObjPreview } from '../preview3d.js?v=r-98cf678db3f60f95';
+import { createObjExporter } from '../export3d.js?v=r-98cf678db3f60f95';
+import { quantizeArtwork } from '../shared/image-utils.js?v=r-98cf678db3f60f95';
 import {
     debounce,
     layerHasPaths,
@@ -9,31 +10,31 @@ import {
     buildTracedataSubset,
     createMergedTracedata,
     assess3DPrintQuality
-} from '../shared/trace-utils.js?v=r-14bc2f09ca369715';
-import { buildWeldedSilhouetteSvgString } from '../shared/silhouette-builder.js?v=r-14bc2f09ca369715';
-import { saveInitialSliderValues, updateAllSliderDisplays, resetSlidersToInitial } from '../shared/slider-manager.js?v=r-14bc2f09ca369715';
-import { createZoomPanController } from '../shared/zoom-pan.js?v=r-14bc2f09ca369715';
-import { svgToPng } from '../shared/svg-renderer.js?v=r-14bc2f09ca369715';
-import { createPaletteManager } from '../shared/palette-manager.js?v=r-14bc2f09ca369715';
-import { formatObjScalePercent } from '../obj-scale.js?v=r-14bc2f09ca369715';
-import { createAutoWorkingImageFromSource } from '../raster-utils.js?v=r-14bc2f09ca369715';
-import { canAttemptBambuLaunch } from '../bambu-bridge.js?v=r-14bc2f09ca369715';
+} from '../shared/trace-utils.js?v=r-98cf678db3f60f95';
+import { buildWeldedSilhouetteSvgString } from '../shared/silhouette-builder.js?v=r-98cf678db3f60f95';
+import { saveInitialSliderValues, updateAllSliderDisplays, resetSlidersToInitial } from '../shared/slider-manager.js?v=r-98cf678db3f60f95';
+import { createZoomPanController } from '../shared/zoom-pan.js?v=r-98cf678db3f60f95';
+import { svgToPng } from '../shared/svg-renderer.js?v=r-98cf678db3f60f95';
+import { createPaletteManager } from '../shared/palette-manager.js?v=r-98cf678db3f60f95';
+import { formatObjScalePercent } from '../obj-scale.js?v=r-98cf678db3f60f95';
+import { createAutoWorkingImageFromSource } from '../raster-utils.js?v=r-98cf678db3f60f95';
+import { canAttemptBambuLaunch } from '../bambu-bridge.js?v=r-98cf678db3f60f95';
 import {
     buildTraceOptions,
     cycleTracePreset,
     estimateMeaningfulColorCount,
     getColorCountNoticeMessage,
     readTraceControls
-} from '../shared/trace-controls.js?v=r-14bc2f09ca369715';
-import { setMakerWorkflow, updateMakerPreflight } from '../shared/maker-workflow.js?v=r-14bc2f09ca369715';
+} from '../shared/trace-controls.js?v=r-98cf678db3f60f95';
+import { setMakerWorkflow, updateMakerPreflight } from '../shared/maker-workflow.js?v=r-98cf678db3f60f95';
 import {
     applyAmsPrintStylePreset,
     renderAmsPrintStyleChange,
     syncAmsPrintStyleControls,
     toggleFaceDownPrintStyle
-} from '../shared/ams-print-style.js?v=r-14bc2f09ca369715';
-import { yieldToBrowser } from '../shared/bambu-send-progress.js?v=r-14bc2f09ca369715';
-import { syncShared3dControls } from '../shared/ui-syncer.js?v=r-14bc2f09ca369715';
+} from '../shared/ams-print-style.js?v=r-98cf678db3f60f95';
+import { yieldToBrowser } from '../shared/bambu-send-progress.js?v=r-98cf678db3f60f95';
+import { syncShared3dControls } from '../shared/ui-syncer.js?v=r-98cf678db3f60f95';
 
 export function createSvgTabController({
     state,
@@ -71,16 +72,22 @@ export function createSvgTabController({
 
     // ── Debounced re-trace ─────────────────────────────────────────────────────
 
-    const runDebouncedGeneratePreview = debounce(() => {
-        if (!state.colorsAnalyzed || !elements.sourceImage.src) return;
+    const runDebouncedGeneratePreview = debounce((generation) => {
+        if (generation !== state.sourceGeneration || !state.colorsAnalyzed || !elements.sourceImage.src) return;
+        if (state.activeTab !== 'svg') {
+            state.colorsAnalyzed = false;
+            return;
+        }
         void generatePreviewClick().catch(() => {});
     });
 
     function debounceGeneratePreview() {
         if (!state.colorsAnalyzed || !elements.sourceImage.src) return;
+        disableDownloadButtons();
+        resetBambuSendProgress();
         if (elements.generatePreviewBtn) elements.generatePreviewBtn.disabled = true;
         setMakerWorkflow(elements.workflow, 'layers', { tone: 'processing' });
-        runDebouncedGeneratePreview();
+        runDebouncedGeneratePreview(state.sourceGeneration);
     }
 
     function queueAutoBaseSelection() {
@@ -192,7 +199,7 @@ export function createSvgTabController({
         elements.colorCountNotice.classList.toggle('hidden', !notice);
     }
 
-    async function quantizeColors(options) {
+    async function quantizeColors(options, generation) {
         showLoader(true, {
             title: 'Analyzing image colors…',
             subtitle: 'Preparing printable color regions.',
@@ -203,13 +210,14 @@ export function createSvgTabController({
 
         return new Promise((resolve, reject) => {
             setTimeout(async () => {
+                if (generation !== state.sourceGeneration) return resolve();
                 try {
                     const imageData = getWorkingImageData();
                     if (!imageData) throw new Error('Invalid image dimensions');
 
                     state.lastOptions = options;
 
-                    state.quantizedData = tracer.colorquantization(imageData, options);
+                    state.quantizedData = quantizeArtwork(imageData, options, tracer);
                     if (!state.quantizedData?.palette) throw new Error('Color analysis failed.');
                     showLoader(true, {
                         title: 'Analyzing image colors…',
@@ -217,14 +225,7 @@ export function createSvgTabController({
                         progress: 0.18
                     });
 
-                    if (hasTransparentPixels(imageData)) {
-                        markTransparentPixels(state.quantizedData, imageData);
-                        stripTransparentPalette(state.quantizedData);
-                    } else {
-                        state.quantizedData.palette.forEach(c => { c.a = 255; });
-                    }
-
-                    if (!state.quantizedData.palette.length) throw new Error('No opaque pixels found.');
+                    if (!state.quantizedData.palette.length) throw new Error('This picture is fully transparent. Choose one with a visible shape.');
                     resolve();
                 } catch (error) {
                     console.error('Color analysis error:', error);
@@ -244,6 +245,8 @@ export function createSvgTabController({
 
     async function runPreviewGeneration() {
         if (!elements.sourceImage.src) return;
+        const generation = state.sourceGeneration;
+        disableDownloadButtons();
         resetBambuSendProgress();
         state.layerThicknessById = {};
         queueAutoBaseSelection();
@@ -252,13 +255,15 @@ export function createSvgTabController({
         try {
             const options = buildOptimizedOptions();
             if (needsRequantization(options)) {
-                await quantizeColors(options);
+                await quantizeColors(options, generation);
             } else {
                 state.lastOptions = options;
             }
+            if (generation !== state.sourceGeneration) return;
             state.colorsAnalyzed = true;
-            await traceVectorPaths();
-            state.tracedSourceGeneration = state.sourceGeneration;
+            await traceVectorPaths(generation);
+            if (generation !== state.sourceGeneration) return;
+            state.tracedSourceGeneration = generation;
         } catch (error) {
             state.colorsAnalyzed = false;
             setMakerWorkflow(elements.workflow, 'layers', { tone: 'error' });
@@ -415,7 +420,7 @@ export function createSvgTabController({
 
     // ── Tracing ────────────────────────────────────────────────────────────────
 
-    async function traceVectorPaths() {
+    async function traceVectorPaths(generation) {
         if (!state.quantizedData) return;
         showLoader(true, {
             title: 'Building the 3D model…',
@@ -428,6 +433,7 @@ export function createSvgTabController({
 
         return new Promise((resolve, reject) => {
             setTimeout(async () => {
+                if (generation !== state.sourceGeneration) return resolve();
                 try {
                     const options = state.lastOptions || buildOptimizedOptions();
                     state.lastOptions = options;
@@ -454,8 +460,12 @@ export function createSvgTabController({
                             progress: 0.22 + (((colornum + 1) / Math.max(1, ii.palette.length)) * 0.34)
                         });
                         await yieldToBrowser();
+                        if (generation !== state.sourceGeneration) return resolve();
                     }
 
+                    if (!tracedata.layers.some(layerHasPaths)) {
+                        throw new Error('No visible shapes found. Choose a picture with a solid shape or reduce cleanup.');
+                    }
                     state.tracedata = tracedata;
                     state.hiddenSourceLayerIds.clear();
                     state.backgroundCandidateSourceLayerId = detectBackgroundLayerIndex(tracedata);
@@ -465,6 +475,7 @@ export function createSvgTabController({
                         progress: 0.62
                     });
                     await yieldToBrowser();
+                    if (generation !== state.sourceGeneration) return resolve();
                     state.silhouetteSvgString = buildWeldedSilhouetteSvgString({
                         tracedata: state.tracedata,
                         layerIndices: getVisibleLayerIndices(),
@@ -486,14 +497,18 @@ export function createSvgTabController({
                         progress: 0.72
                     });
                     await yieldToBrowser();
+                    if (generation !== state.sourceGeneration) return resolve();
                     await renderPreviews();
+                    if (generation !== state.sourceGeneration) return resolve();
                     showLoader(true, {
                         title: 'Building the 3D model…',
                         subtitle: 'Generating print geometry.',
                         progress: 0.82
                     });
                     await yieldToBrowser();
+                    if (generation !== state.sourceGeneration) return resolve();
                     const modelReady = await updateFilteredPreview();
+                    if (generation !== state.sourceGeneration) return resolve();
                     if (!modelReady) throw new Error('The 3D preview could not be generated. Adjust the image settings and try again.');
 
                     updateQualityDisplay(assess3DPrintQuality(state.tracedata, getVisibleLayerIndices));
@@ -504,7 +519,7 @@ export function createSvgTabController({
                         subtitle: 'Print checks and export controls are ready.',
                         progress: 1
                     });
-                    enableDownloadButtons();
+                    if (generation === state.sourceGeneration && !previewGenerationQueued) enableDownloadButtons();
                     onRasterExportStateChanged();
                     resolve();
                 } catch (error) {
@@ -513,7 +528,7 @@ export function createSvgTabController({
                     setMakerWorkflow(elements.workflow, 'model', { tone: 'error' });
                     reject(error);
                 } finally {
-                    showLoader(false);
+                    if (generation === state.sourceGeneration) showLoader(false);
                 }
             }, 50);
         });
@@ -530,11 +545,13 @@ export function createSvgTabController({
 
     async function renderPreviews() {
         if (!state.tracedata || !elements.svgPreview) return;
+        const source = state.tracedata;
         try {
             const visibleIndices = getVisibleLayerIndices();
             const previewData = buildTracedataSubset(state.tracedata, visibleIndices);
             const svgString = tracer.getsvgstring(previewData, state.lastOptions);
             const pngDataUrl = await svgToPng(svgString, null, null, true, elements.previewResolution);
+            if (state.tracedata !== source) return;
             elements.svgPreview.src = pngDataUrl;
             elements.svgPreview.style.display = 'block';
             if (elements.svgPreviewImportOverlay) elements.svgPreviewImportOverlay.classList.add('hidden');
@@ -662,7 +679,7 @@ export function createSvgTabController({
             return;
         }
 
-        resetBambuSendProgress();
+        resetForNewSource();
         const w = elements.sourceImage.naturalWidth;
         const h = elements.sourceImage.naturalHeight;
         if (elements.originalResolution) elements.originalResolution.textContent = `${w}×${h} px`;
@@ -681,8 +698,7 @@ export function createSvgTabController({
         void generatePreviewClick().catch(() => {});
     }
 
-    // Drops everything traced from a previous source image. Only ever called on
-    // activation, so an inactive tab never races the tab that owns the import.
+    // Clear the old model both on direct replacements and on tab activation.
     function resetForNewSource() {
         state.tracedata = null;
         state.quantizedData = null;
@@ -741,6 +757,22 @@ export function createSvgTabController({
     }
 
     // ── Event binding ──────────────────────────────────────────────────────────
+
+    async function saveSvgLayers(data, indices, final, renumber = false) {
+        const base = getImageBaseName();
+        const files = {};
+        try {
+            indices.forEach((index, order) => {
+                const svg = tracer.getsvgstring(buildTracedataSubset(data, [index]), state.lastOptions);
+                const name = `${base}_${final ? 'final_' : ''}layer_${renumber ? order + 1 : index}.svg`;
+                files[name] = new Blob([svg], { type: 'image/svg+xml' });
+            });
+            await downloadFileSet(files, `${base}_SVG.zip`, downloadBlob);
+            elements.statusText.textContent = indices.length === 1 ? 'Saved one SVG.' : `Saved ${indices.length} SVG files in one ZIP.`;
+        } catch (error) {
+            elements.statusText.textContent = error.message || 'Could not save the layers. Try again.';
+        }
+    }
 
     function bindEvents() {
         if (elements.generatePreviewBtn) {
@@ -963,7 +995,6 @@ export function createSvgTabController({
                 if (!state.tracedata) return;
                 const visibleIndices = getVisibleLayerIndices();
                 if (!visibleIndices.length) return;
-                const imageName = getImageBaseName();
 
                 if (state.mergeRules?.length > 0) {
                     const mergedData = createMergedTracedata(state.tracedata, visibleIndices, state.mergeRules);
@@ -971,13 +1002,9 @@ export function createSvgTabController({
                     for (let i = 0; i < mergedData.layers.length; i++) {
                         if (layerHasPaths(mergedData.layers[i])) layerIndices.push(i);
                     }
-                    layerIndices.forEach((idx) => {
-                        downloadSVG(tracer.getsvgstring(buildTracedataSubset(mergedData, [idx]), state.lastOptions), `${imageName}_final_layer_${idx}`);
-                    });
+                    void saveSvgLayers(mergedData, layerIndices, true);
                 } else {
-                    visibleIndices.forEach((idx) => {
-                        downloadSVG(tracer.getsvgstring(buildTracedataSubset(state.tracedata, [idx]), state.lastOptions), `${imageName}_layer_${idx}`);
-                    });
+                    void saveSvgLayers(state.tracedata, visibleIndices, false);
                 }
             });
         }
@@ -1074,9 +1101,7 @@ export function createSvgTabController({
                 for (let i = 0; i < mergedData.layers.length; i++) {
                     if (layerHasPaths(mergedData.layers[i])) finalIndices.push(i);
                 }
-                finalIndices.forEach((idx, ord) => {
-                    downloadSVG(tracer.getsvgstring(buildTracedataSubset(mergedData, [idx]), state.lastOptions), `${getImageBaseName()}_final_layer_${ord + 1}`);
-                });
+                void saveSvgLayers(mergedData, finalIndices, true, true);
             });
         }
 

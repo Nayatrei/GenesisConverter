@@ -41,6 +41,7 @@ async function readLayout(page, footerSelector) {
             footer: rect(selector),
             main: rect('#main-content'),
             output: rect('#output-section'),
+            rasterPreview: rect('#tab-raster .raster-preview-block'),
             shell: rect('.app-shell'),
             tabs: rect('.segmented-control'),
             toggle: rect('#mobile-controls-toggle'),
@@ -99,7 +100,8 @@ test('every workflow finishes before the brand footer on mobile', async ({ page 
         if (['svg', 'logo'].includes(workflow.tab)) {
             expect(layout.footer.height).toBe(0);
         } else {
-            expect(layout.output.bottom, `${workflow.tab} output/footer order`).toBeLessThanOrEqual(layout.footer.top + 1);
+            const preceding = workflow.tab === 'raster' ? layout.rasterPreview : layout.output;
+            expect(preceding.bottom, `${workflow.tab} preview before save`).toBeLessThanOrEqual(layout.footer.top + 1);
             expect(layout.footer.position, `${workflow.tab} footer positioning`).not.toBe('fixed');
             expect(layout.footer.bottom, `${workflow.tab} footer/brand order`).toBeLessThanOrEqual(layout.brand.top + 1);
         }
@@ -107,7 +109,8 @@ test('every workflow finishes before the brand footer on mobile', async ({ page 
     }
 });
 
-test('mobile source and conversion settings are directly reachable without a sheet', async ({ page }) => {
+test('mobile source and conversion settings are directly reachable without a sheet', async ({ page, browserName }) => {
+    const nextControl = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
     await page.setViewportSize({ width: 330, height: 720 });
     await page.goto('/3d-obj');
     await waitForShell(page);
@@ -126,12 +129,12 @@ test('mobile source and conversion settings are directly reachable without a she
     await page.locator('#tab-svg .maker-studio-rail').getByRole('button', {name:'Colors', exact:true}).click();
     const colors = page.getByRole('button', { name: /^AMS Colors$/i });
     await colors.focus();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(nextControl);
     expect(await page.locator('#color-controls-body').evaluate(el => el.contains(document.activeElement))).toBe(false);
     await colors.focus();
     await page.keyboard.press('Space');
     await expect(colors).toHaveAttribute('aria-expanded', 'true');
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(nextControl);
     await expect(page.locator('#trace-preset-btn')).toBeFocused();
     await expect(page.locator('main #output-colors')).toBeVisible();
     expect(await page.locator('body').evaluate(node => getComputedStyle(node).overflowY)).not.toBe('hidden');

@@ -166,9 +166,10 @@
                                 </svg>
                                 <div>
                                     <div id="pdf-document-import-label" class="pdf-dropzone-title">Choose PDF files</div>
-                                    <div class="pdf-dropzone-copy">You can add more than one PDF</div>
+                                    <div class="pdf-dropzone-copy">Drop one or more PDFs here.</div>
                                 </div>
                             </div>
+                            <button type="button" class="btn-secondary pdf-try-example">Try an example</button>
 
                             <div class="pdf-summary-grid pdf-summary-grid--sidebar">
                                 <div class="pdf-summary-stat">
@@ -185,7 +186,7 @@
                                 </div>
                             </div>
 
-                            <a href="#pdf-output-heading" id="pdf-go-to-export" class="pdf-export-jump hidden">Go to export settings <span aria-hidden="true">↓</span></a>
+                            <a href="#pdf-output-heading" id="pdf-go-to-export" class="pdf-export-jump hidden"><span>Go to export settings</span> <span aria-hidden="true">↓</span></a>
                             <p id="pdf-source-status" class="pdf-source-status" role="status"></p>
 
                             <div class="pdf-sidebar-queue">
@@ -256,25 +257,24 @@
 
                             <section class="pdf-image-export hidden" data-pdf-document-action="pdf-images" aria-label="Export pages as images">
                                 <div class="pdf-review-section-head">
-                                    <strong>Export pages as images</strong>
+                                    <strong id="pdf-images-heading" role="heading" aria-level="4" tabindex="-1">Export pages as images</strong>
                                     <span>Each output page becomes one image file</span>
                                 </div>
                                 <div class="pdf-image-export-grid">
                                     <div class="pdf-image-export-col">
-                                        <span class="pdf-eyebrow">Image width</span>
+                                        <span class="pdf-eyebrow">Image width (px)</span>
                                         <div class="pdf-size-chips" role="group" aria-label="Image width presets">
-                                            <button type="button" class="pdf-size-chip" data-pdf-image-width="800">800px</button>
-                                            <button type="button" class="pdf-size-chip" data-pdf-image-width="1200">1200px</button>
-                                            <button type="button" class="pdf-size-chip active" data-pdf-image-width="1600">1600px</button>
-                                            <button type="button" class="pdf-size-chip" data-pdf-image-width="2400">2400px</button>
+                                            <button type="button" class="pdf-size-chip" data-pdf-image-width="800" aria-label="800 pixels">800</button>
+                                            <button type="button" class="pdf-size-chip" data-pdf-image-width="1200" aria-label="1200 pixels">1200</button>
+                                            <button type="button" class="pdf-size-chip active" data-pdf-image-width="1600" aria-label="1600 pixels">1600</button>
+                                            <button type="button" class="pdf-size-chip" data-pdf-image-width="2400" aria-label="2400 pixels">2400</button>
                                         </div>
                                         <div class="pdf-size-custom-row">
                                             <span>Custom</span>
-                                            <input id="pdf-image-width-input" type="number" min="16" max="8192" placeholder="1600" aria-label="Custom image width in pixels">
+                                            <input id="pdf-image-width-input" type="number" inputmode="numeric" min="16" max="8192" required placeholder="1600" aria-label="Custom image width in pixels" aria-describedby="pdf-image-export-dims">
                                             <span>px</span>
-                                            <button id="pdf-image-width-apply" type="button">Apply</button>
                                         </div>
-                                        <div class="pdf-image-export-dims">Exporting at <strong id="pdf-image-export-dims">—</strong></div>
+                                        <div class="pdf-image-export-dims"><strong role="status" id="pdf-image-export-dims">—</strong></div>
                                     </div>
                                     <div class="pdf-image-export-col">
                                         <span class="pdf-eyebrow">Format</span>
@@ -301,7 +301,7 @@
                                             </button>
                                         </div>
                                         <button id="pdf-export-images-btn" type="button" class="pdf-footer-primary pdf-image-export-btn" disabled>Download Page Images</button>
-                                        <p class="pdf-tool-note">Pages export exactly as reviewed, including rotation and finishing. Multiple pages download as one ZIP.</p>
+                                        <p class="pdf-tool-note">More than one page? Your images come in one ZIP file.</p>
                                     </div>
                                 </div>
                             </section>
@@ -344,18 +344,17 @@
                             <section class="pdf-finish-tool-panel" data-pdf-finish-panel="signature" role="tabpanel">
                                 <div class="pdf-tool-intro">
                                     <div>
-                                        <span class="pdf-eyebrow">Optional</span>
-                                        <h4>Place a typed signature</h4>
+                                        <h4>Sign with your name</h4>
                                     </div>
                                     <label class="pdf-tool-toggle">
-                                        <input id="pdf-signature-enabled" type="checkbox">
-                                        <span>Use</span>
+                                        <input id="pdf-signature-enabled" type="checkbox" role="switch" aria-label="Add signature">
+                                        <span aria-hidden="true">Off</span>
                                     </label>
                                 </div>
-                                <p class="pdf-tool-copy">Add a visual signature to the current, last, or every output page.</p>
+                                <p class="pdf-tool-copy">Type your name, then choose where it goes.</p>
                                 <div class="pdf-form-field">
                                     <label for="pdf-signature-text">Signature text</label>
-                                    <input id="pdf-signature-text" type="text" placeholder="Type a name" autocomplete="name">
+                                    <input id="pdf-signature-text" type="text" maxlength="100" placeholder="Type a name" autocomplete="name">
                                 </div>
                                 <div class="pdf-form-grid">
                                     <div class="pdf-form-field">
@@ -385,15 +384,14 @@
                             <section class="pdf-finish-tool-panel hidden" data-pdf-finish-panel="stamp" role="tabpanel">
                                 <div class="pdf-tool-intro">
                                     <div>
-                                        <span class="pdf-eyebrow">Optional</span>
                                         <h4>Add a stamp or watermark</h4>
                                     </div>
                                     <label class="pdf-tool-toggle">
-                                        <input id="pdf-stamp-enabled" type="checkbox">
-                                        <span>Use</span>
+                                        <input id="pdf-stamp-enabled" type="checkbox" role="switch" aria-label="Add stamp">
+                                        <span aria-hidden="true">Off</span>
                                     </label>
                                 </div>
-                                <p class="pdf-tool-copy">Use a corner stamp or switch to a centered diagonal watermark.</p>
+                                <p class="pdf-tool-copy">Put a label in a corner or across the middle.</p>
                                 <div class="pdf-form-field">
                                     <label for="pdf-stamp-text">Stamp text</label>
                                     <select id="pdf-stamp-text">
@@ -436,15 +434,14 @@
                             <section class="pdf-finish-tool-panel hidden" data-pdf-finish-panel="numbers" role="tabpanel">
                                 <div class="pdf-tool-intro">
                                     <div>
-                                        <span class="pdf-eyebrow">Optional</span>
                                         <h4>Add page numbers</h4>
                                     </div>
                                     <label class="pdf-tool-toggle">
-                                        <input id="pdf-page-numbers-enabled" type="checkbox">
-                                        <span>Use</span>
+                                        <input id="pdf-page-numbers-enabled" type="checkbox" role="switch" aria-label="Add page numbers">
+                                        <span aria-hidden="true">Off</span>
                                     </label>
                                 </div>
-                                <p class="pdf-tool-copy">Number the final output after page removal and reordering.</p>
+                                <p class="pdf-tool-copy">Numbers follow the new page order.</p>
                                 <div class="pdf-form-field">
                                     <label for="pdf-page-number-format">Format</label>
                                     <select id="pdf-page-number-format">
@@ -484,13 +481,13 @@
                         <div class="pdf-review-stats">
                             <div><span>Files</span><strong id="pdf-review-file-count">0</strong></div>
                             <div><span>Pages</span><strong id="pdf-review-page-count">0</strong></div>
-                            <div><span>Finishing</span><strong id="pdf-review-edit-count">0</strong></div>
+                            <div><span>Edits</span><strong id="pdf-review-edit-count">0</strong></div>
                         </div>
                     </div>
                     <div class="pdf-review-body">
                         <section class="pdf-review-pages">
                             <div class="pdf-review-section-head">
-                                <strong>Output pages</strong>
+                                <strong>Page order</strong>
                                 <span id="pdf-review-overflow-note" class="hidden">First 12 shown</span>
                             </div>
                             <div id="pdf-review-list" class="pdf-review-list"></div>
@@ -532,6 +529,7 @@
                         </div>
                     </div>
 
+                    <button type="button" class="btn-secondary pdf-try-example">Try an example</button>
                     <div class="pdf-summary-grid pdf-summary-grid--sidebar pdf-summary-grid--two">
                         <div class="pdf-summary-stat">
                             <span>Images</span>
@@ -543,11 +541,7 @@
                         </div>
                     </div>
 
-                    <div class="pdf-sidebar-queue">
-                        <div id="pdf-image-file-list" class="pdf-file-list pdf-image-file-list" aria-live="polite"></div>
-                    </div>
-
-                    <p class="pdf-sidebar-privacy">Images stay on this device. Their order becomes the PDF page order.</p>
+                    <a class="pdf-export-jump pdf-images-save-link" href="#pdf-images-to-pdf-export-btn">Go to save options ↓</a>
                 </aside>
 
                 <div class="pdf-images-to-pdf-main">
@@ -589,6 +583,7 @@
                     <span class="pdf-compress-replace-label">Choose another PDF</span>
                 </button>
             </div>
+            <button type="button" class="btn-secondary pdf-try-example">Try an example</button>
             <div class="pdf-compress-feedback">
                 <p id="pdf-compress-working-size" class="pdf-compress-working-size" hidden>
                     Original size <strong id="pdf-compress-working-before">—</strong>
@@ -672,6 +667,7 @@
                         <span>PDF, JPG, PNG, or WEBP</span>
                     </div>
                     </div>
+                    <button type="button" class="btn-secondary pdf-try-example">Try an example</button>
                     <label class="pdf-form-field" for="pdf-ocr-language">
                         <span>Text language</span>
                         <select id="pdf-ocr-language">
@@ -710,7 +706,7 @@
             <span>Output name</span>
             <input id="pdf-output-name" type="text" value="combined.pdf" spellcheck="false">
         </label>
-        <div id="pdf-footer-status" class="pdf-footer-status" data-tone="muted">Add one or more PDF files to begin.</div>
+        <div id="pdf-footer-status" class="pdf-footer-status" role="status" data-tone="muted">Add one or more PDF files to begin.</div>
         <div class="pdf-footer-actions">
             <button id="pdf-back-btn" type="button" class="pdf-footer-secondary hidden">Back</button>
             <button id="pdf-next-btn" type="button" class="pdf-footer-secondary" disabled>Add finishing (optional)</button>

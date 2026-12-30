@@ -1,3 +1,5 @@
+import { createImportQueue } from '../shared/import-queue.js?v=r-98cf678db3f60f95';
+
 let pdfLibPromise = null;
 
 const AUTO_PAGE_POINTS_PER_PIXEL = 72 / 96;
@@ -12,7 +14,7 @@ const PAGE_SIZES = Object.freeze({
 
 async function getPdfLib() {
     if (!pdfLibPromise) {
-        pdfLibPromise = import('../../vendor/pdf-lib/pdf-lib.esm.min.js?v=r-14bc2f09ca369715');
+        pdfLibPromise = import('../../vendor/pdf-lib/pdf-lib.esm.min.js?v=r-98cf678db3f60f95');
     }
     return pdfLibPromise;
 }
@@ -26,6 +28,8 @@ export function createImageToPdfController({
     let nextId = 1;
     let isBound = false;
     let isDisposed = false;
+    const loadImage = createImportQueue(3);
+    const loadHeic = createImportQueue(1);
     const eventCleanups = [];
 
     function getImageState() {
@@ -81,10 +85,7 @@ export function createImageToPdfController({
             await addFiles(event.dataTransfer?.files);
         });
 
-        listen(pdfElements.imagePdfFileList, 'click', handleItemAction);
-        if (pdfElements.imagePdfList !== pdfElements.imagePdfFileList) {
-            listen(pdfElements.imagePdfList, 'click', handleItemAction);
-        }
+        listen(pdfElements.imagePdfList, 'click', handleItemAction);
 
         Array.from(pdfElements.imagePdfPageSizeButtons || []).forEach((button) => {
             listen(button, 'click', () => {
@@ -145,7 +146,10 @@ export function createImageToPdfController({
         });
 
         render();
-        await Promise.all(createdItems.map(loadItem));
+        await Promise.all(createdItems.map(item => {
+            const queue = item.kind === 'heic' ? loadHeic : loadImage;
+            return queue(() => loadItem(item));
+        }));
         if (isDisposed) return;
         render();
 
@@ -161,7 +165,7 @@ export function createImageToPdfController({
     // step (preview, rotate, embedPng) runs the ordinary PNG path. The decoder
     // module — and the WebAssembly build behind it — loads only when this runs.
     async function decodeHeicItem(item) {
-        const { decodeHeicToBlob } = await import('../shared/heic.js?v=r-14bc2f09ca369715');
+        const { decodeHeicToBlob } = await import('../shared/heic.js?v=r-98cf678db3f60f95');
         const pngBlob = await decodeHeicToBlob(item.file, 'image/png');
         if (isDisposed || !getImageState().items.includes(item)) return;
         const stem = String(item.name || 'image').replace(/\.[^/.]+$/, '') || 'image';
@@ -172,6 +176,7 @@ export function createImageToPdfController({
     }
 
     async function loadItem(item) {
+        if (isDisposed || !getImageState().items.includes(item)) return;
         try {
             if (item.kind === 'heic') await decodeHeicItem(item);
             if (isDisposed || !getImageState().items.includes(item)) return;
@@ -203,6 +208,7 @@ export function createImageToPdfController({
         const index = imageState.items.findIndex((item) => item.id === row.dataset.imagePdfId);
         if (index < 0 || imageState.isExporting) return;
 
+        const keepFocus = button === document.activeElement;
         const action = button.dataset.imagePdfAction;
         const item = imageState.items[index];
         if (action === 'move-earlier' && index > 0) {
@@ -223,6 +229,12 @@ export function createImageToPdfController({
         }
 
         render();
+        if (!keepFocus) return;
+        const next = action === 'remove' ? Math.min(index, imageState.items.length - 1) : imageState.items.indexOf(item);
+        const card = getPdfElements().imagePdfList?.children[next];
+        const target = card?.querySelector(`[data-image-pdf-action="${action}"]:enabled`)
+            || card?.querySelector('button:enabled') || getPdfElements().imagePdfDropzone;
+        target?.focus();
     }
 
     function render() {
@@ -266,47 +278,8 @@ export function createImageToPdfController({
             button.setAttribute('aria-pressed', String(active));
         });
 
-        renderFileList(pdfElements.imagePdfFileList, items, imageState.isExporting);
         renderPageList(pdfElements.imagePdfList, items, imageState.isExporting);
         renderStatus({ items, readyItems, hasErrors, isLoading, isExporting: imageState.isExporting });
-    }
-
-    function renderFileList(container, items, isExporting) {
-        if (!container) return;
-        const fragment = document.createDocumentFragment();
-        items.forEach((item, index) => {
-            const row = document.createElement('article');
-            row.className = 'pdf-image-file-row';
-            row.dataset.imagePdfId = item.id;
-            row.dataset.status = item.status;
-
-            const order = document.createElement('span');
-            order.className = 'pdf-image-file-order';
-            order.textContent = String(index + 1).padStart(2, '0');
-
-            const info = document.createElement('div');
-            info.className = 'pdf-image-file-info';
-            const name = document.createElement('strong');
-            name.className = 'pdf-image-file-name';
-            name.textContent = item.name;
-            name.title = item.name;
-            const meta = document.createElement('span');
-            meta.className = 'pdf-image-file-meta';
-            meta.textContent = getItemMeta(item);
-            info.append(name, meta);
-
-            const actions = document.createElement('div');
-            actions.className = 'pdf-image-file-actions';
-            actions.append(
-                createActionButton('Move earlier', 'move-earlier', index === 0 || isExporting),
-                createActionButton('Move later', 'move-later', index === items.length - 1 || isExporting),
-                createActionButton('Remove', 'remove', isExporting, 'is-danger')
-            );
-
-            row.append(order, info, actions);
-            fragment.appendChild(row);
-        });
-        container.replaceChildren(fragment);
     }
 
     function renderPageList(container, items, isExporting) {
@@ -320,9 +293,11 @@ export function createImageToPdfController({
 
             const preview = document.createElement('div');
             preview.className = 'pdf-image-page-preview';
-            if (item.previewUrl) {
+            if (item.previewUrl && item.status === 'ready') {
                 const image = document.createElement('img');
                 image.className = 'pdf-image-page-image';
+                image.loading = 'lazy';
+                image.decoding = 'async';
                 image.src = item.previewUrl;
                 image.alt = `${item.name} preview`;
                 image.draggable = false;
@@ -452,8 +427,8 @@ export function createImageToPdfController({
                 });
             }
 
-            pdfDocument.setProducer('Genesis Image Tools');
-            pdfDocument.setCreator('Genesis Image Tools Image to PDF');
+            pdfDocument.setProducer('Genesis Editor');
+            pdfDocument.setCreator('Genesis Editor Image to PDF');
             pdfDocument.setModificationDate(new Date());
             showLoader?.(true, {
                 title: 'Building PDF…',

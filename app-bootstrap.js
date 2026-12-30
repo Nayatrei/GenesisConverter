@@ -17,10 +17,9 @@ function beginBootFeedback() {
     const overlay = document.getElementById('loader-overlay');
     const title = document.getElementById('loader-title');
     const subtitle = document.getElementById('loader-subtitle');
-    if (title) title.textContent = 'Loading current release…';
+    if (title) title.textContent = 'Opening your tools…';
     if (subtitle) {
-        subtitle.textContent = 'Checking that every tool is on the same version.';
-        subtitle.classList.remove('hidden');
+        subtitle.classList.add('hidden');
     }
     if (overlay) overlay.style.display = 'flex';
 
@@ -42,24 +41,19 @@ function showBootError(error) {
     const subtitle = document.getElementById('loader-subtitle');
     if (title) title.textContent = 'The app could not start';
     if (subtitle) {
-        subtitle.textContent = 'Refresh once to load the current release. If it continues, the deployment is incomplete.';
+        subtitle.textContent = 'Check your connection and try again.';
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.textContent = 'Try again';
+        retry.className = 'btn-primary';
+        retry.addEventListener('click', () => window.location.reload());
+        subtitle.after(retry);
         subtitle.classList.remove('hidden');
     }
     if (overlay) {
         overlay.dataset.state = 'error';
         overlay.style.display = 'flex';
     }
-}
-
-function loadClassicScript(url) {
-    return new Promise((resolve, reject) => {
-        const script = document.createElement('script');
-        script.src = url;
-        script.async = false;
-        script.onload = resolve;
-        script.onerror = () => reject(new Error(`Failed to load ${url}`));
-        document.head.appendChild(script);
-    });
 }
 
 async function readCurrentVersion() {
@@ -86,17 +80,6 @@ async function boot() {
     const folioStyle = document.getElementById('folio-stylesheet');
     if (folioStyle) folioStyle.href = `folio.css?v=${encodeURIComponent(version)}`;
 
-    const currentTracerScript = [...document.scripts].some((script) => {
-        if (!script.src) return false;
-        const url = new URL(script.src);
-        return url.pathname.endsWith('/imagetracer_v1.2.6.js')
-            && url.searchParams.get('v') === version;
-    });
-    const tracerReady = currentTracerScript && window.ImageTracer
-        ? Promise.resolve()
-        : loadClassicScript(`imagetracer_v1.2.6.js?v=${encodeURIComponent(version)}`);
-    const threeReady = import(`./three-setup.js?v=${encodeURIComponent(version)}`);
-    await Promise.all([tracerReady, threeReady]);
     const app = await import(`./converter.js?v=${encodeURIComponent(version)}`);
     await app.startApplication();
 }

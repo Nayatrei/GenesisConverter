@@ -1,21 +1,23 @@
-import { OBJ_ZOOM_MIN, OBJ_ZOOM_MAX, BED_PRESETS } from './config.js?v=r-14bc2f09ca369715';
+import { OBJ_ZOOM_MIN, OBJ_ZOOM_MAX, BED_PRESETS } from './config.js?v=r-98cf678db3f60f95';
 import {
     fitObjScalePlanToGeometryBounds,
     formatObjScalePercent
-} from './obj-scale.js?v=r-14bc2f09ca369715';
+} from './obj-scale.js?v=r-98cf678db3f60f95';
 import {
     buildObjGeometryBundle,
     buildObjModelPlan,
     retargetObjModelPlanPrintStyle,
     updateObjModelPlanLayerHeights
-} from './obj-model-plan.js?v=r-14bc2f09ca369715';
-import { resolveMergedLayerGroups } from './shared/trace-utils.js?v=r-14bc2f09ca369715';
-import { getGeometryBundleBounds } from './shared/print-validation.js?v=r-14bc2f09ca369715';
-import { updateMagnetPocketStatus } from './shared/magnet-pocket-controls.js?v=r-14bc2f09ca369715';
+} from './obj-model-plan.js?v=r-98cf678db3f60f95';
+import { resolveMergedLayerGroups } from './shared/trace-utils.js?v=r-98cf678db3f60f95';
+import { getGeometryBundleBounds } from './shared/print-validation.js?v=r-98cf678db3f60f95';
+import { updateMagnetPocketStatus } from './shared/magnet-pocket-controls.js?v=r-98cf678db3f60f95';
 import {
     createObjGeometrySnapshot,
     objGeometrySnapshotsMatch
-} from './shared/obj-geometry-snapshot.js?v=r-14bc2f09ca369715';
+} from './shared/obj-geometry-snapshot.js?v=r-98cf678db3f60f95';
+
+import { drawFlatModel } from './shared/flat-model-view.js?v=r-98cf678db3f60f95';
 
 const BED_CONTACT_EPSILON = 0.005;
 const BED_FIT_TOLERANCE_MM = 0.05;
@@ -95,35 +97,49 @@ export function createObjPreview({
     // must not write back into them.
     const ownsSharedModelControls = () => (typeof isTabActive === 'function' ? isTabActive() : true);
 
+    let flatCanvas;
+    function enableFlatView() {
+        if (flatCanvas) return;
+        const stage = view.objPreviewCanvas.parentElement;
+        flatCanvas = document.createElement('canvas');
+        flatCanvas.className = 'flat-model-canvas';
+        flatCanvas.width = flatCanvas.height = 960;
+        flatCanvas.setAttribute('role', 'img');
+        flatCanvas.setAttribute('aria-label', 'Colored face of the print');
+        stage.prepend(flatCanvas);
+        cameraPanel?.setAttribute('data-flat-view', '');
+        const heading = cameraPanel?.querySelector('.output-card-title');
+        if (heading?.firstChild?.nodeType === Node.TEXT_NODE) heading.firstChild.textContent = 'Flat view ';
+        const notice = document.createElement('span');
+        notice.className = 'flat-model-notice';
+        notice.textContent = 'Rotation unavailable. You can still save a 3D file.';
+        notice.setAttribute('role', 'status');
+        stage.append(notice);
+        setGestures(false);
+        if (navigation) navigation.hidden = true;
+    }
+
     function ensureObjPreview() {
-        if (state.objPreview.renderer) return true;
-        if (state.objPreview.webglUnavailable) return false;
+        if (state.objPreview.scene) return true;
         if (!view.objPreviewCanvas) return false;
 
         const THREERef = window.THREE;
         const SVGLoader = window.SVGLoader;
         if (!THREERef || !SVGLoader) return false;
 
-        let renderer;
+        let renderer = null;
         try {
             renderer = new THREERef.WebGLRenderer({
                 canvas: view.objPreviewCanvas,
                 antialias: true,
                 alpha: true
             });
-        } catch (err) {
-            // WebGL context creation can fail on old hardware, privacy-hardened
-            // browsers, or headless environments. 2D tracing, SVG, and raster
-            // export keep working, but every 3D output (OBJ/STL/3MF and the
-            // Bambu handoff) now builds from this preview mesh, so those stay
-            // unavailable. The flag lets export3d.js say so instead of reporting
-            // a preview that is merely "not ready yet".
-            state.objPreview.webglUnavailable = true;
-            console.warn('3D preview unavailable: WebGL context could not be created.', err?.message || err);
-            setPlaceholder('3D preview unavailable — WebGL is required. 2D exports still work; 3D and Bambu transfer do not.', true);
-            return false;
+        } catch {
+            // Only rotation needs WebGL. Keep the same meshes, print checks and
+            // geometry snapshots for every export, even on non-accelerated devices.
+            enableFlatView();
         }
-        renderer.setPixelRatio(window.devicePixelRatio || 1);
+        renderer?.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 
         const scene = new THREERef.Scene();
         const viewGroup = new THREERef.Group();
@@ -135,9 +151,9 @@ export function createObjPreview({
         viewGroup.add(group);
         scene.add(viewGroup);
 
-        const ambient = new THREERef.AmbientLight(0xffffff, 0.52);
+        const ambient = new THREERef.AmbientLight(0xffffff, 0.75);
         const hemiLight = new THREERef.HemisphereLight(0xcbd5e1, 0x111827, 0.5);
-        const keyLight = new THREERef.DirectionalLight(0xffffff, 1);
+        const keyLight = new THREERef.DirectionalLight(0xffffff, 1.65);
         const fillLight = new THREERef.DirectionalLight(0xffffff, 0.34);
         const rimLight = new THREERef.DirectionalLight(0xffffff, 0.28);
 
@@ -153,7 +169,7 @@ export function createObjPreview({
         state.objPreview.camera = camera;
         state.objPreview.group = group;
 
-        bindObjPreviewInteractions();
+        if (renderer) bindObjPreviewInteractions();
         if (typeof ResizeObserver === 'function' && view.objPreviewCanvas.parentElement) {
             const observer = new ResizeObserver(resize);
             observer.observe(view.objPreviewCanvas.parentElement);
@@ -279,13 +295,13 @@ export function createObjPreview({
 
     function resize() {
         const preview = state.objPreview;
-        if (!preview.renderer || !preview.camera || !view.objPreviewCanvas) return;
+        if (!preview.camera || !view.objPreviewCanvas) return;
         const container = view.objPreviewCanvas.parentElement;
         if (!container) return;
         const width = container.clientWidth;
         const height = container.clientHeight;
         if (!width || !height) return;
-        preview.renderer.setSize(width, height, false);
+        preview.renderer?.setSize(width, height, false);
         preview.camera.aspect = width / height;
         preview.camera.updateProjectionMatrix();
         renderFrame();
@@ -376,6 +392,7 @@ export function createObjPreview({
 
     function renderFrame() {
         const preview = state.objPreview;
+        if (flatCanvas) return drawFlatModel(flatCanvas, preview);
         if (!preview.renderer || !preview.scene || !preview.camera) return;
         if (preview.target) {
             const base = preview.target.clone();
@@ -394,7 +411,8 @@ export function createObjPreview({
         if (!view.objPreviewPlaceholder) return;
         view.objPreviewPlaceholder.textContent = text;
         view.objPreviewPlaceholder.style.display = show ? 'flex' : 'none';
-        if (navigation) navigation.hidden = show;
+        if (navigation) navigation.hidden = show || !!flatCanvas;
+        if (flatCanvas) cameraPanel?.toggleAttribute('data-flat-ready', !show);
         if (show && gesturesEnabled()) setGestures(false);
     }
 
@@ -554,10 +572,10 @@ export function createObjPreview({
                 ? 'Preview matches the print orientation: the colored face is against the build plate.'
                 : plan.amsPrintStyle === 'full-depth'
                     ? 'Full-depth color keeps colored sidewalls but creates more AMS swap layers.'
-                    : 'Thin color surfaces reduce the number of AMS swap layers.';
-            view.preflightNote.textContent = `${filamentCount} filament color${filamentCount === 1 ? '' : 's'} fit one AMS. ${styleNote}`;
+                    : 'Color sits on top so the printer changes spools less often.';
+            view.preflightNote.textContent = `Open the downloaded 3MF in Bambu Studio. ${styleNote}`;
         } else {
-            view.preflightNote.textContent = `${filamentCount} filament colors exceed one 4-slot AMS. Merge colors or confirm a multi-AMS setup in Bambu Studio.`;
+            view.preflightNote.textContent = `Your model has ${filamentCount} colors. Use Colors to combine some, or check that you have enough spools in Bambu Studio.`;
         }
     }
 
@@ -763,7 +781,7 @@ export function createObjPreview({
 
     function buildBuildPlate(THREERef, bed) {
         const preview = state.objPreview;
-        if (!preview.bedGroup || preview.showBuildPlate === false) return;
+        if (flatCanvas || !preview.bedGroup || preview.showBuildPlate === false) return;
 
         const plateThickness = 4;
         const skirt = new THREERef.Mesh(
@@ -1259,15 +1277,10 @@ export function createObjPreview({
             scheduleRetry();
             return false;
         }
-        if (!ensureObjPreview()) return false;
-
         const preview = state.objPreview;
         const THREERef = window.THREE;
         const SVGLoader = window.SVGLoader;
         const bufferUtils = window.BufferGeometryUtils || THREERef?.BufferGeometryUtils;
-        if (!preview.group || !preview.viewGroup || !THREERef || !SVGLoader || !bufferUtils) return false;
-
-        resize();
         const visibleSourceLayerIds = getVisibleLayerIndices();
         if (!state.tracedata || visibleSourceLayerIds.length === 0) {
             if (preview.exportGeometrySnapshot) onExportGeometryInvalidated?.();
@@ -1284,6 +1297,8 @@ export function createObjPreview({
             return true;
         }
 
+        // Do not allocate a GPU context while the user is still choosing a source.
+        if (!bufferUtils || !ensureObjPreview()) return false;
         try {
             const renderStartedAt = performance.now();
             const previousExportSnapshot = preview.exportGeometrySnapshot;
@@ -1349,14 +1364,14 @@ export function createObjPreview({
 
             if (!plan || plan.outputLayers.length === 0) {
                 buildBuildPlate(THREERef, bed);
-                setPlaceholder('No printable geometry for current selection.', true);
+                setPlaceholder('Nothing to print yet. Show a color layer or try a clearer image.', true);
                 updateLayerStackPreview(null, thickness, selectionSet);
                 updateSizeReadout(null);
                 updateStructureWarning([]);
                 updateTriangleEstimate({ decimatePercent });
                 updateMagnetPocketStatus(model, plan?.magnetPocketResult || null);
                 renderFrame();
-                return true;
+                return false;
             }
 
             if (view.objPreviewCanvas) {
@@ -1382,13 +1397,13 @@ export function createObjPreview({
             const geometryBuildDuration = performance.now() - geometryStartedAt;
             if (!geometryBundle || geometryBundle.layers.size === 0) {
                 buildBuildPlate(THREERef, bed);
-                setPlaceholder('No printable geometry for current selection.', true);
+                setPlaceholder('Nothing to print yet. Show a color layer or try a clearer image.', true);
                 updateLayerStackPreview(plan, thickness, selectionSet);
                 updateSizeReadout(scalePlan);
                 updateStructureWarning(plan.warnings);
                 updateTriangleEstimate({ decimatePercent });
                 renderFrame();
-                return true;
+                return false;
             }
 
             let actualBounds = getGeometryBundleBounds(geometryBundle, {
@@ -1423,7 +1438,8 @@ export function createObjPreview({
 
                 const isSelected = !hasSelection || selectionSet.has(outputIndex);
                 const material = new THREERef.MeshStandardMaterial({
-                    color: new THREERef.Color(layer.color.r / 255, layer.color.g / 255, layer.color.b / 255),
+                    // Source samples are sRGB bytes, not linear light values.
+                    color: new THREERef.Color().setRGB(layer.color.r / 255, layer.color.g / 255, layer.color.b / 255, THREERef.SRGBColorSpace),
                     side: THREERef.DoubleSide,
                     transparent: hasSelection && !isSelected,
                     opacity: hasSelection && !isSelected ? 0.18 : 1

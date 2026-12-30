@@ -1,4 +1,4 @@
-import { TRANSPARENT_ALPHA_CUTOFF } from '../config.js?v=r-14bc2f09ca369715';
+import { TRANSPARENT_ALPHA_CUTOFF } from '../config.js?v=r-98cf678db3f60f95';
 
 /**
  * Returns true if any pixel in imageData has alpha <= TRANSPARENT_ALPHA_CUTOFF.
@@ -68,6 +68,49 @@ export function stripTransparentPalette(quantizedData) {
     return true;
 }
 
+// Tracer sampling may average a flat fill with the background, even when
+// every real fill fits on the printer. Keep exact source swatches when
+// they explain almost the entire drawing; leave photos to the quantizer.
+function flatArtworkColors(imageData, options) {
+    const data = imageData.data;
+    const counts = new Map();
+    let visible = 0;
+    for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] <= TRANSPARENT_ALPHA_CUTOFF) continue;
+        visible++;
+        if (data[i + 3] !== 255) continue;
+        const key = (data[i] << 16) | (data[i + 1] << 8) | data[i + 2];
+        counts.set(key, (counts.get(key) || 0) + 1);
+        if (counts.size > 4096) return null;
+    }
+    if (!visible) return null;
+    const threshold = Math.max(1, visible * options.mincolorratio);
+    const palette = [];
+    let explained = 0;
+    for (const [key, count] of counts) {
+        if (count < threshold) continue;
+        palette.push({ r: key >> 16, g: (key >> 8) & 255, b: key & 255 });
+        if (palette.length > options.numberofcolors) return null;
+        explained += count;
+    }
+    return explained >= visible * 0.98 && (palette.length >= 2 || counts.size === 1) ? palette : null;
+}
+
+export function quantizeArtwork(imageData, options, tracer) {
+    const colors = flatArtworkColors(imageData, options);
+    if (colors) return quantizeImageDataToFixedPalette(imageData, colors);
+
+    const quantized = tracer.colorquantization(imageData, options);
+    if (!quantized?.palette) throw new Error('Color analysis failed.');
+    if (hasTransparentPixels(imageData)) {
+        markTransparentPixels(quantized, imageData);
+        stripTransparentPalette(quantized);
+    } else {
+        quantized.palette.forEach(color => { color.a = 255; });
+    }
+    return quantized;
+}
+
 function getColorDistanceSquared(a, b) {
     const dr = (a.r ?? 0) - (b.r ?? 0);
     const dg = (a.g ?? 0) - (b.g ?? 0);
@@ -110,21 +153,20 @@ export function quantizeImageDataToFixedPalette(imageData, targetColors) {
                 continue;
             }
 
-            const color = {
-                r: source[pixelIndex],
-                g: source[pixelIndex + 1],
-                b: source[pixelIndex + 2]
-            };
-
             let bestTargetIndex = 0;
             let bestDistance = Number.POSITIVE_INFINITY;
-            normalizedTargets.forEach((target, targetIndex) => {
-                const distance = getColorDistanceSquared(color, target);
+            for (let targetIndex = 0; targetIndex < normalizedTargets.length; targetIndex++) {
+                const target = normalizedTargets[targetIndex];
+                const dr = source[pixelIndex] - target.r;
+                const dg = source[pixelIndex + 1] - target.g;
+                const db = source[pixelIndex + 2] - target.b;
+                const distance = dr * dr + dg * dg + db * db;
                 if (distance < bestDistance) {
                     bestDistance = distance;
                     bestTargetIndex = targetIndex;
+                    if (distance === 0) break;
                 }
-            });
+            }
 
             row[x + 1] = bestTargetIndex;
             usedTargetIndices.add(bestTargetIndex);

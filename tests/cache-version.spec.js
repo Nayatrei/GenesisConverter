@@ -53,9 +53,15 @@ test('tool entrypoints use the stable bootstrap and one release version', () => 
     expect(canonical).not.toMatch(/<script[^>]+src="imagetracer_v1\.2\.6\.js/);
     expect(canonical).not.toMatch(/<script[^>]+src="three-setup\.js/);
     expect(canonical).not.toMatch(/src="converter[^"]+"/);
-    for (const filename of TOOL_ENTRYPOINTS.slice(1)) {
+    for (const filename of TOOL_ENTRYPOINTS) {
+        const shell = fs.readFileSync(path.join(ROOT, filename), 'utf8');
+        expect(shell).toContain(`rel="modulepreload" href="converter.js?v=${manifest.version}"`);
+        expect(shell.includes('rel="modulepreload" href="three-setup.js')).toBe(
+            ['3d-obj.html', 'svg.html', 'logo.html'].includes(filename)
+        );
+        expect(shell).not.toContain('fonts.googleapis.com');
         const withoutMetadata = (html) => html.replace(/<!-- SEO:start -->[\s\S]*?<!-- SEO:end -->/, '');
-        expect(withoutMetadata(fs.readFileSync(path.join(ROOT, filename), 'utf8'))).toBe(withoutMetadata(canonical));
+        expect(withoutMetadata(shell)).toBe(withoutMetadata(canonical));
     }
 });
 

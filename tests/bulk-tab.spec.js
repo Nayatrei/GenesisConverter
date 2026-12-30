@@ -2,28 +2,9 @@ const fs = require('fs');
 const path = require('path');
 const { test, expect } = require('@playwright/test');
 
+const { unpackZip } = require('./helpers/archives');
 function getZipEntryNames(buffer) {
-    const endOfCentralDirectorySignature = Buffer.from([0x50, 0x4b, 0x05, 0x06]);
-    const endOfCentralDirectory = buffer.lastIndexOf(endOfCentralDirectorySignature);
-    if (endOfCentralDirectory < 0) throw new Error('ZIP end-of-central-directory record is missing.');
-
-    const entryCount = buffer.readUInt16LE(endOfCentralDirectory + 10);
-    let offset = buffer.readUInt32LE(endOfCentralDirectory + 16);
-    const names = [];
-
-    for (let index = 0; index < entryCount; index += 1) {
-        if (buffer.readUInt32LE(offset) !== 0x02014b50) {
-            throw new Error(`ZIP central-directory entry ${index + 1} is invalid.`);
-        }
-
-        const fileNameLength = buffer.readUInt16LE(offset + 28);
-        const extraLength = buffer.readUInt16LE(offset + 30);
-        const commentLength = buffer.readUInt16LE(offset + 32);
-        names.push(buffer.toString('utf8', offset + 46, offset + 46 + fileNameLength));
-        offset += 46 + fileNameLength + extraLength + commentLength;
-    }
-
-    return names;
+    return [...unpackZip(buffer).keys()];
 }
 
 test('Bulk ZIP keeps every file and preserves filenames by default', async ({ page }, testInfo) => {
@@ -104,8 +85,14 @@ test('25% resize preserves a Korean source filename', async ({ page }, testInfo)
     const downloadPromise = page.waitForEvent('download');
     await page.locator('#bulk-download-btn').click();
     const download = await downloadPromise;
-    expect(download.suggestedFilename()).toBe('김경환 장로.zip');
+    // macOS WebKit reports a decomposed filename, even for an NFC download attribute.
+    expect(download.suggestedFilename().normalize('NFC')).toBe('김경환 장로.zip');
 
     const downloadPath = await download.path();
-    expect(getZipEntryNames(fs.readFileSync(downloadPath))).toEqual(['김경환 장로.png']);
+    const bytes = fs.readFileSync(downloadPath);
+    expect(getZipEntryNames(bytes)).toEqual(['김경환 장로.png']);
+    // UTF-8 names need bit 11 in both the local header and the directory.
+    const central = bytes.readUInt32LE(bytes.length - 6);
+    expect(bytes.readUInt16LE(6) & 0x800).toBe(0x800);
+    expect(bytes.readUInt16LE(central + 8) & 0x800).toBe(0x800);
 });

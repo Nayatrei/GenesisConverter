@@ -1,5 +1,4 @@
-const fs = require('fs');
-const path = require('path');
+const { exportLayerStls } = require('./helpers/archives');
 const { test, expect } = require('@playwright/test');
 const { openStudioTool } = require('./helpers/maker-studio');
 
@@ -199,52 +198,6 @@ function getMeshBounds(triangles) {
     };
 }
 
-async function collectDownloads(page, action, expectedCount) {
-    const downloads = [];
-    const handler = (download) => downloads.push(download);
-    page.on('download', handler);
-
-    try {
-        await action();
-        await expect.poll(() => downloads.length, {
-            timeout: 30_000,
-            message: `Expected ${expectedCount} downloads`
-        }).toBe(expectedCount);
-        return downloads;
-    } finally {
-        page.off('download', handler);
-    }
-}
-
-async function saveDownloadBuffer(download, testInfo) {
-    const suggestedFilename = download.suggestedFilename();
-    const extension = path.extname(suggestedFilename) || '.bin';
-    const safeFilename = suggestedFilename.length > 120
-        ? `download-${Date.now()}-${Buffer.from(suggestedFilename).toString('hex').slice(0, 24)}${extension}`
-        : suggestedFilename;
-    const targetPath = testInfo.outputPath(safeFilename);
-    await download.saveAs(targetPath);
-    return fs.readFileSync(targetPath);
-}
-
-async function exportLayerStls(page, buttonSelector, expectedCount) {
-    const statusLocator = page.locator('#status-text');
-    const button = page.locator(buttonSelector);
-    await openStudioTool(page, buttonSelector.startsWith('#logo-') ? 'logo' : 'svg', 'Export');
-    await button.evaluate((exportButton) => {
-        const advancedGroup = exportButton.closest('details');
-        if (advancedGroup) advancedGroup.open = true;
-    });
-    return collectDownloads(page, async () => {
-        await button.click();
-        await expect(statusLocator).toContainText(`Exported ${expectedCount} STL files.`, { timeout: 30_000 });
-    }, expectedCount);
-}
-
-function findDownloadByLayer(downloads, layerToken) {
-    return downloads.find((download) => download.suggestedFilename().includes(layerToken)) || null;
-}
-
 test('planar cap repair preserves nested holes while sealing open boundary loops', async ({ page }) => {
     await page.goto('/3d-obj');
     await page.waitForFunction(() => Boolean(window.THREE && window.BufferGeometryUtils));
@@ -417,7 +370,7 @@ test('welded overlap removes duplicated cap faces before extrusion', async ({ pa
     expect(result.welded.bottomArea).toBeGreaterThan(140);
 });
 
-test('logo support base stays continuous while detail reduction lowers triangle count', async ({ page }, testInfo) => {
+test('logo support base stays continuous while detail reduction lowers triangle count', async ({ page }) => {
     await page.goto('/3d-obj');
     await page.locator('.segmented-control-tab[data-tab="logo"]').click();
     await expect(page.locator('#tab-logo')).toBeVisible();
@@ -434,20 +387,14 @@ test('logo support base stays continuous while detail reduction lowers triangle 
     await expect(page.locator('#obj-structure-warning')).toBeHidden();
 
     const baselineDownloads = await exportLayerStls(page, '#logo-export-stl-btn', 2);
-    const baselineBaseBuffer = await saveDownloadBuffer(
-        baselineDownloads.find((download) => download.suggestedFilename().includes('_L0_')) || baselineDownloads[0],
-        testInfo
-    );
+    const baselineBaseBuffer = baselineDownloads[0].buffer;
     const baselineBaseMesh = parseBinaryStl(baselineBaseBuffer);
 
     await setRangeValue(page.locator('#obj-decimate'), 80);
     await expect(page.locator('#logo-triangle-controls-hint')).toContainText('80%', { timeout: 30_000 });
 
     const reducedDownloads = await exportLayerStls(page, '#logo-export-stl-btn', 2);
-    const reducedBaseBuffer = await saveDownloadBuffer(
-        reducedDownloads.find((download) => download.suggestedFilename().includes('_L0_')) || reducedDownloads[0],
-        testInfo
-    );
+    const reducedBaseBuffer = reducedDownloads[0].buffer;
     const reducedBaseMesh = parseBinaryStl(reducedBaseBuffer);
 
     expect(countTriangleComponents(baselineBaseMesh.triangles)).toBe(1);
@@ -459,7 +406,7 @@ test('logo support base stays continuous while detail reduction lowers triangle 
     expect(reducedBaseMesh.triangleCount).toBeLessThan(baselineBaseMesh.triangleCount);
 });
 
-test('svg tab uses the welded silhouette for support-base exports', async ({ page }, testInfo) => {
+test('svg tab uses the welded silhouette for support-base exports', async ({ page }) => {
     await page.goto('/3d-obj');
 
     const svgDataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(buildConnectedBlocksSvg())}`;
@@ -474,10 +421,7 @@ test('svg tab uses the welded silhouette for support-base exports', async ({ pag
     await expect(page.locator('#obj-structure-warning')).toBeHidden();
 
     const downloads = await exportLayerStls(page, '#export-stl-btn', 2);
-    const baseBuffer = await saveDownloadBuffer(
-        downloads.find((download) => download.suggestedFilename().includes('_L0_')) || downloads[0],
-        testInfo
-    );
+    const baseBuffer = downloads[0].buffer;
     const baseMesh = parseBinaryStl(baseBuffer);
 
     expect(countTriangleComponents(baseMesh.triangles)).toBe(1);
@@ -485,7 +429,7 @@ test('svg tab uses the welded silhouette for support-base exports', async ({ pag
     expect(countOpenBoundaryEdges(baseMesh.triangles)).toBe(0);
 });
 
-test('rounded wordmark base stays printable without perimeter chatter', async ({ page }, testInfo) => {
+test('rounded wordmark base stays printable without perimeter chatter', async ({ page }) => {
     await page.goto('/3d-obj');
 
     const svgDataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(buildRoundedWordmarkSvg())}`;
@@ -496,18 +440,12 @@ test('rounded wordmark base stays printable without perimeter chatter', async ({
     await expect(page.locator('#obj-preview-placeholder')).toBeHidden({ timeout: 30_000 });
 
     const baselineDownloads = await exportLayerStls(page, '#export-stl-btn', 2);
-    const baselineBaseMesh = parseBinaryStl(await saveDownloadBuffer(
-        findDownloadByLayer(baselineDownloads, '_L0_') || baselineDownloads[0],
-        testInfo
-    ));
+    const baselineBaseMesh = parseBinaryStl(baselineDownloads[0].buffer);
 
     await setRangeValue(page.locator('#obj-decimate'), 80);
 
     const reducedDownloads = await exportLayerStls(page, '#export-stl-btn', 2);
-    const reducedBaseMesh = parseBinaryStl(await saveDownloadBuffer(
-        findDownloadByLayer(reducedDownloads, '_L0_') || reducedDownloads[0],
-        testInfo
-    ));
+    const reducedBaseMesh = parseBinaryStl(reducedDownloads[0].buffer);
 
     expect(countTriangleComponents(baselineBaseMesh.triangles)).toBe(1);
     expect(countTriangleComponents(reducedBaseMesh.triangles)).toBe(1);
@@ -519,7 +457,7 @@ test('rounded wordmark base stays printable without perimeter chatter', async ({
     expect(reducedBaseMesh.triangleCount).toBeLessThan(baselineBaseMesh.triangleCount);
 });
 
-test('bezel presets raise the base without changing footprint size or adding layers', async ({ page }, testInfo) => {
+test('bezel presets raise the base without changing footprint size or adding layers', async ({ page }) => {
     await page.goto('/3d-obj');
 
     const svgDataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(buildConnectedBlocksSvg())}`;
@@ -530,26 +468,17 @@ test('bezel presets raise the base without changing footprint size or adding lay
     await expect(page.locator('#obj-preview-placeholder')).toBeHidden({ timeout: 30_000 });
 
     const offDownloads = await exportLayerStls(page, '#export-stl-btn', 2);
-    const offBaseMesh = parseBinaryStl(await saveDownloadBuffer(
-        findDownloadByLayer(offDownloads, '_L0_') || offDownloads[0],
-        testInfo
-    ));
+    const offBaseMesh = parseBinaryStl(offDownloads[0].buffer);
 
     await openStudioTool(page, 'svg', 'Print');
     await page.locator('#obj-bezel').selectOption('low');
     const lowDownloads = await exportLayerStls(page, '#export-stl-btn', 2);
-    const lowBaseMesh = parseBinaryStl(await saveDownloadBuffer(
-        findDownloadByLayer(lowDownloads, '_L0_') || lowDownloads[0],
-        testInfo
-    ));
+    const lowBaseMesh = parseBinaryStl(lowDownloads[0].buffer);
 
     await openStudioTool(page, 'svg', 'Print');
     await page.locator('#obj-bezel').selectOption('high');
     const highDownloads = await exportLayerStls(page, '#export-stl-btn', 2);
-    const highBaseMesh = parseBinaryStl(await saveDownloadBuffer(
-        findDownloadByLayer(highDownloads, '_L0_') || highDownloads[0],
-        testInfo
-    ));
+    const highBaseMesh = parseBinaryStl(highDownloads[0].buffer);
 
     const offBounds = getMeshBounds(offBaseMesh.triangles);
     const lowBounds = getMeshBounds(lowBaseMesh.triangles);
@@ -569,7 +498,7 @@ test('bezel presets raise the base without changing footprint size or adding lay
     expect(highBounds.height).toBeGreaterThan(lowBounds.height + 0.2);
 });
 
-test('bezel clips edge detail inward without breaking the exported meshes', async ({ page }, testInfo) => {
+test('bezel clips edge detail inward without breaking the exported meshes', async ({ page }) => {
     await page.goto('/3d-obj');
 
     const svgDataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(buildEdgeStripeSvg())}`;
@@ -580,26 +509,14 @@ test('bezel clips edge detail inward without breaking the exported meshes', asyn
     await expect(page.locator('#obj-preview-placeholder')).toBeHidden({ timeout: 30_000 });
 
     const offDownloads = await exportLayerStls(page, '#export-stl-btn', 2);
-    const offBaseMesh = parseBinaryStl(await saveDownloadBuffer(
-        findDownloadByLayer(offDownloads, '_L0_') || offDownloads[0],
-        testInfo
-    ));
-    const offDetailMesh = parseBinaryStl(await saveDownloadBuffer(
-        findDownloadByLayer(offDownloads, '_L1_') || offDownloads[1],
-        testInfo
-    ));
+    const offBaseMesh = parseBinaryStl(offDownloads[0].buffer);
+    const offDetailMesh = parseBinaryStl(offDownloads[1].buffer);
 
     await openStudioTool(page, 'svg', 'Print');
     await page.locator('#obj-bezel').selectOption('low');
     const bezelDownloads = await exportLayerStls(page, '#export-stl-btn', 2);
-    const bezelBaseMesh = parseBinaryStl(await saveDownloadBuffer(
-        findDownloadByLayer(bezelDownloads, '_L0_') || bezelDownloads[0],
-        testInfo
-    ));
-    const bezelDetailMesh = parseBinaryStl(await saveDownloadBuffer(
-        findDownloadByLayer(bezelDownloads, '_L1_') || bezelDownloads[1],
-        testInfo
-    ));
+    const bezelBaseMesh = parseBinaryStl(bezelDownloads[0].buffer);
+    const bezelDetailMesh = parseBinaryStl(bezelDownloads[1].buffer);
 
     const offBaseBounds = getMeshBounds(offBaseMesh.triangles);
     const offDetailBounds = getMeshBounds(offDetailMesh.triangles);
@@ -614,7 +531,7 @@ test('bezel clips edge detail inward without breaking the exported meshes', asyn
     expect(bezelDetailBounds.minX).toBeGreaterThan(offDetailBounds.minX + 0.3);
 });
 
-test('tiny models skip bezel cleanly when no printable interior remains', async ({ page }, testInfo) => {
+test('tiny models skip bezel cleanly when no printable interior remains', async ({ page }) => {
     await page.goto('/3d-obj');
 
     const svgDataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(buildTinyBadgeSvg())}`;
@@ -625,12 +542,12 @@ test('tiny models skip bezel cleanly when no printable interior remains', async 
     await expect(page.locator('#obj-preview-placeholder')).toBeHidden({ timeout: 30_000 });
 
     const offDownloads = await exportLayerStls(page, '#export-stl-btn', 1);
-    const offMesh = parseBinaryStl(await saveDownloadBuffer(offDownloads[0], testInfo));
+    const offMesh = parseBinaryStl(offDownloads[0].buffer);
 
     await openStudioTool(page, 'svg', 'Print');
     await page.locator('#obj-bezel').selectOption('high');
     const highDownloads = await exportLayerStls(page, '#export-stl-btn', 1);
-    const highMesh = parseBinaryStl(await saveDownloadBuffer(highDownloads[0], testInfo));
+    const highMesh = parseBinaryStl(highDownloads[0].buffer);
 
     const offBounds = getMeshBounds(offMesh.triangles);
     const highBounds = getMeshBounds(highMesh.triangles);

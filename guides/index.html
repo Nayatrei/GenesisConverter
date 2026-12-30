@@ -1,16 +1,16 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Image &amp; 3D Tool Guides | Genesis Editor</title>
-<meta name="description" content="Practical guides for turning flat artwork into layered 3D models. Learn image-to-STL and logo-to-3MF workflows, formats and print checks.">
+<title>Photo, PDF &amp; 3D Guides | Genesis Editor</title>
+<meta name="description" content="Try six short projects: resize photos, add a label, shrink a PDF, and make a 3D badge. Includes image-to-STL and logo-to-3MF guides.">
 <link rel="canonical" href="https://editor.genesisframeworks.com/guides/">
-<link rel="stylesheet" href="/guides/guide.css?v=r-14bc2f09ca369715">
-<link rel="stylesheet" href="/stage-theme.css?v=r-14bc2f09ca369715">    <script src="/site-chrome.js?v=r-14bc2f09ca369715" defer></script>
+<link rel="stylesheet" href="/guides/guide.css?v=r-98cf678db3f60f95">
+<link rel="stylesheet" href="/stage-theme.css?v=r-98cf678db3f60f95">    <script src="/site-chrome.js?v=r-98cf678db3f60f95" defer></script>
     <meta name="genesis-id-origin" content="https://id.genesisframeworks.com">
     <meta name="genesis-id-app-id" content="genesis-editor">
     <meta name="genesis-id-callback-path" content="/auth/callback/">
-    <link rel="stylesheet" href="/genesis-id.css?v=r-14bc2f09ca369715">
-    <script src="/genesis-id.js?v=r-14bc2f09ca369715" defer></script>
+    <link rel="stylesheet" href="/genesis-id.css?v=r-98cf678db3f60f95">
+    <script src="/genesis-id.js?v=r-98cf678db3f60f95" defer></script>
     <!-- BRAND-ICONS:start -->
     <link rel="icon" type="image/x-icon" sizes="16x16 24x24 32x32 48x48 64x64 128x128 256x256" href="/favicon.ico?v=brand-f7912cbe3dbcde5e">
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png?v=brand-f7912cbe3dbcde5e">
@@ -32,14 +32,14 @@
         <div class="workspace-toolbar-group">
             <nav class="segmented-control-container" aria-label="Main navigation">
                 <div class="segmented-control">
-                    <a class="stage-nav-link" href="/" data-nav-id="home">Home</a>
-                    <a class="stage-nav-link segmented-control-tab export-tab" href="/3d-obj" data-tab="svg"><span class="workspace-tab-title">Bambu 3D</span></a>
-                    <a class="stage-nav-link segmented-control-tab export-tab" href="/logo" data-tab="logo"><span class="workspace-tab-title">Logo</span></a>
-                    <a class="stage-nav-link segmented-control-tab export-tab" href="/raster" data-tab="raster"><span class="workspace-tab-title">Raster</span></a>
-                    <a class="stage-nav-link segmented-control-tab export-tab" href="/bulk" data-tab="bulk"><span class="workspace-tab-title">Bulk</span></a>
-                    <a class="stage-nav-link segmented-control-tab export-tab" href="/pdf" data-tab="pdf"><span class="workspace-tab-title">PDF</span></a>
-                    <a class="stage-nav-link segmented-control-tab export-tab" href="/annotate" data-tab="annotate"><span class="workspace-tab-title">Annotate</span></a>
-                    <a class="stage-nav-link" href="/guides/" data-nav-id="guides" aria-current="page">Guides</a>
+                    <a class="stage-nav-link" href="/" aria-label="Home" title="All tools" data-nav-id="home">Home</a>
+                    <a class="stage-nav-link segmented-control-tab export-tab" href="/3d-obj" aria-label="Bambu 3D" title="Print a picture" data-tab="svg"><span class="workspace-tab-title">Bambu 3D</span></a>
+                    <a class="stage-nav-link segmented-control-tab export-tab" href="/logo" aria-label="Logo" title="Make a 3D name" data-tab="logo"><span class="workspace-tab-title">Logo</span></a>
+                    <a class="stage-nav-link segmented-control-tab export-tab" href="/raster" aria-label="Raster" title="Edit one photo" data-tab="raster"><span class="workspace-tab-title">Raster</span></a>
+                    <a class="stage-nav-link segmented-control-tab export-tab" href="/bulk" aria-label="Bulk" title="Resize photos" data-tab="bulk"><span class="workspace-tab-title">Bulk</span></a>
+                    <a class="stage-nav-link segmented-control-tab export-tab" href="/pdf" aria-label="PDF" title="Shrink or combine" data-tab="pdf"><span class="workspace-tab-title">PDF</span></a>
+                    <a class="stage-nav-link segmented-control-tab export-tab" href="/annotate" aria-label="Annotate" title="Draw or write" data-tab="annotate"><span class="workspace-tab-title">Annotate</span></a>
+                    <a class="stage-nav-link" href="/guides/" aria-label="Guides" title="Step by step" data-nav-id="guides" aria-current="page">Guides</a>
                 </div>
             </nav>
         </div>
@@ -47,10 +47,48 @@
     <div class="stage-header-actions"><div data-genesis-id-slot data-variant="tool"></div></div>
 </header>
 <!-- HEADER:end -->
-<main><p class="eyebrow">Practical guides</p><h1>Make something from your artwork.</h1>
-<p class="lede">Choose a workflow, prepare your source, and understand the output before exporting.</p>
-<article><h2><a href="/guides/image-to-stl.html">How to convert an image to STL</a></h2><p>Trace flat artwork into shallow layers, check physical dimensions, and export geometry for your slicer.</p><a href="/3d-obj">Open Image to 3D →</a></article>
-<article><h2><a href="/guides/logo-to-3mf.html">Make a 3D logo for Bambu Studio</a></h2><p>Build a badge or wordmark and prepare a multicolor project with filament mapping.</p><a href="/logo">Open Logo to 3D →</a></article>
+<main class="quick-start">
+  <p class="eyebrow">Editor guides</p>
+  <h1>What do you want to make?</h1>
+  <p class="lede">No file yet? Choose <strong>Try an example</strong> in a tool, or use the ready-made name in Logo.</p>
+  <section aria-labelledby="photo-projects">
+    <h2 id="photo-projects">Photos &amp; documents</h2>
+    <article>
+      <h3>Make a square profile picture</h3>
+      <p>Choose <strong>Crop</strong>, then <strong>Square</strong>. Drag the box over your face and choose <strong>Apply Crop</strong>. Set the width to 400 and save as PNG.</p>
+      <a href="/raster">Open Raster →</a>
+    </article>
+    <article>
+      <h3>Write on a picture</h3>
+      <p>Choose <strong>Text</strong> and tap where the words should go. Type a name, press Enter and choose <strong>Save as PNG</strong>.</p>
+      <a href="/annotate">Open Annotate →</a>
+    </article>
+    <article>
+      <h3>Make several photos smaller</h3>
+      <p>Pick your photos and choose <strong>50%</strong> to halve their width and height. Select <strong>Download ZIP</strong>. Open the ZIP to find the new pictures.</p>
+      <a href="/bulk">Open Bulk →</a>
+    </article>
+    <article>
+      <h3>Make a PDF easier to send</h3>
+      <p>Choose <strong>Reduce Size</strong> and pick a PDF. Compare the two sizes. If the new one is smaller, choose <strong>Download copy</strong>. The default copy removes links and makes forms read-only.</p>
+      <a href="/pdf">Open PDF →</a>
+    </article>
+  </section>
+  <section aria-labelledby="print-projects">
+    <h2 id="print-projects">3D printing</h2>
+    <article>
+      <h3>Turn a drawing into raised shapes</h3>
+      <p>Choose a drawing with a few solid colors. Check how the shapes stack in the preview before you download.</p>
+      <a href="/3d-obj">Open Bambu 3D →</a>
+      <a href="/guides/image-to-stl.html">How to convert an image to STL</a>
+    </article>
+    <article>
+      <h3>Make a name badge</h3>
+      <p>Choose <strong>Change name</strong> and replace the sample text. Check the 3D preview and the size in millimeters before you save.</p>
+      <a href="/logo">Open Logo →</a>
+      <a href="/guides/logo-to-3mf.html">Make a 3D logo for Bambu Studio</a>
+    </article>
+  </section>
 </main><!-- FOOTER:start -->
 <footer class="brand-footer" aria-label="Genesis Frameworks company information">
     <div class="brand-footer-inner">
@@ -70,7 +108,7 @@
                     <li><a href="https://genesisframeworks.com/" target="_blank" rel="noopener noreferrer" class="brand-footer-link">Genesis Frameworks</a></li>
                     <li><a href="https://genesischat.online/" target="_blank" rel="noopener noreferrer" class="brand-footer-link">Genesis Chat</a></li>
                     <li><a href="https://aistudio.genesisframeworks.com/" target="_blank" rel="noopener noreferrer" class="brand-footer-link">Genesis AI Studio</a></li>
-                    <li><a href="https://editor.genesisframeworks.com/" target="_blank" rel="noopener noreferrer" class="brand-footer-link">Genesis Image Tools</a></li>
+                    <li><a href="https://editor.genesisframeworks.com/" target="_blank" rel="noopener noreferrer" class="brand-footer-link">Genesis Editor</a></li>
                     <li><a href="https://id.genesisframeworks.com/account" target="_blank" rel="noopener noreferrer" class="brand-footer-link">Genesis ID account</a></li>
                 </ul>
             </div>

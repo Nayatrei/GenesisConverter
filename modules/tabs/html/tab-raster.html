@@ -1,17 +1,6 @@
                     <!-- Raster Tab Content -->
                     <div id="tab-raster" class="export-panel hidden raster-v2">
 
-                        <!-- Original image preview (shown when image is loaded, replaces dropzone) -->
-                        <div id="raster-original-preview" class="raster-original-preview hidden" onclick="document.getElementById('file-input').click()" title="Click to load a different image">
-                            <img id="raster-original-img" class="raster-original-img" alt="Original">
-                            <div class="raster-original-overlay">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16">
-                                    <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
-                                </svg>
-                                <span>Replace Image</span>
-                            </div>
-                        </div>
-
                         <!-- Content shown when image is loaded -->
                         <div id="raster-content" class="hidden raster-loaded-layout">
                           <div class="raster-edit-surface">
@@ -66,30 +55,10 @@
                                     <a class="folio-jump-export" href="#download-footer">Go to export <span aria-hidden="true">↓</span></a>
                                 </div>
 
-                                <!-- RGBA Segmented Control -->
-                                <div class="raster-channel-seg-wrap">
-                                    <div class="rgba-channel-tabs raster-channel-seg">
-                                        <button class="rgba-channel-tab rgb active" data-channel="rgb">
-                                            <span class="rchan-dot"></span>RGB
-                                        </button>
-                                        <button class="rgba-channel-tab red" data-channel="red">
-                                            <span class="rchan-dot"></span>R
-                                        </button>
-                                        <button class="rgba-channel-tab green" data-channel="green">
-                                            <span class="rchan-dot"></span>G
-                                        </button>
-                                        <button class="rgba-channel-tab blue" data-channel="blue">
-                                            <span class="rchan-dot"></span>B
-                                        </button>
-                                        <button class="rgba-channel-tab alpha" data-channel="alpha">
-                                            <span class="rchan-dot"></span>A
-                                        </button>
-                                    </div>
-                                </div>
                                 <!-- Canvas -->
                                 <div class="rgba-preview-container raster-canvas-frame">
                                     <canvas id="rgba-preview-canvas" class="rgba-preview-canvas"></canvas>
-                                    <div id="raster-crop-overlay" class="raster-crop-overlay hidden" aria-hidden="true">
+                                    <div id="raster-crop-overlay" class="raster-crop-overlay hidden" tabindex="0" role="group" aria-label="Crop area" aria-describedby="raster-crop-hint raster-crop-readout" aria-hidden="true">
                                         <div id="raster-crop-box" class="raster-crop-box">
                                             <span class="raster-crop-handle" data-handle="nw"></span>
                                             <span class="raster-crop-handle" data-handle="n"></span>
@@ -106,13 +75,41 @@
 
                                 <!-- Crop action bar (visible only while cropping) -->
                                 <div id="raster-crop-actions" class="raster-crop-actions hidden">
-                                    <span class="raster-crop-hint">Drag inside to move, drag a handle to resize.</span>
+                                    <div class="raster-crop-shapes" role="group" aria-label="Quick crop">
+                                        <button type="button" class="raster-crop-btn" data-crop-ratio="1:1">Square</button>
+                                        <button type="button" class="raster-crop-btn" data-crop-ratio="4:3">4:3</button>
+                                        <button type="button" class="raster-crop-btn" data-crop-ratio="16:9">16:9</button>
+                                        <button type="button" class="raster-crop-btn" data-crop-ratio="3:4">3:4</button>
+                                    </div>
+                                    <span id="raster-crop-hint" class="raster-crop-hint">Pick a shape or drag the corners. Move with a finger or arrow keys.</span>
                                     <button id="raster-crop-cancel" type="button" class="raster-crop-btn">Cancel</button>
                                     <button id="raster-crop-apply" type="button" class="raster-crop-btn raster-crop-btn-primary">Apply Crop</button>
                                 </div>
                             </div>
 
-                            <!-- ② Image Metadata Strip -->
+                            <details class="raster-more">
+                                <summary>File details and color channels</summary>
+                                <!-- RGBA Segmented Control -->
+                                <div class="raster-channel-seg-wrap">
+                                    <div class="rgba-channel-tabs raster-channel-seg" role="group" aria-label="Preview a channel">
+                                        <button class="rgba-channel-tab rgb active" data-channel="rgb" aria-label="All colors" aria-pressed="true">
+                                            <span class="rchan-dot"></span>RGB
+                                        </button>
+                                        <button class="rgba-channel-tab red" data-channel="red" aria-label="Red" aria-pressed="false">
+                                            <span class="rchan-dot"></span>R
+                                        </button>
+                                        <button class="rgba-channel-tab green" data-channel="green" aria-label="Green" aria-pressed="false">
+                                            <span class="rchan-dot"></span>G
+                                        </button>
+                                        <button class="rgba-channel-tab blue" data-channel="blue" aria-label="Blue" aria-pressed="false">
+                                            <span class="rchan-dot"></span>B
+                                        </button>
+                                        <button class="rgba-channel-tab alpha" data-channel="alpha" aria-label="Transparency" aria-pressed="false">
+                                            <span class="rchan-dot"></span>A
+                                        </button>
+                                    </div>
+                                </div>
+                            <p>These views only change the preview.</p>
                             <div class="raster-info-strip">
                                 <div class="raster-info-item">
                                     <span class="raster-info-label">Dimensions</span>
@@ -134,13 +131,19 @@
                                     <span id="original-file-size" class="raster-info-value">—</span>
                                 </div>
                             </div>
+                            </details>
                           </div>
 
                           <div class="raster-settings-stack">
                             <div class="raster-control-block">
                                 <div class="raster-control-header">
-                                    <span class="raster-control-title">Output Scale</span>
+                                    <span class="raster-control-title">Picture size</span>
                                 </div>
+                                <div class="raster-dimensions">
+                                    <label>Width (px)<input id="raster-width" type="number" inputmode="numeric" min="1" max="16384" required aria-describedby="raster-size-tip"></label>
+                                    <label>Height (px)<input id="raster-height" type="number" inputmode="numeric" min="1" max="16384" required aria-describedby="raster-size-tip"></label>
+                                </div>
+                                <p id="raster-size-tip" role="status">Change one side. The other follows.</p>
                                 <div class="raster-chips-row">
                                     <button class="resize-chip" data-scale="25">25%</button>
                                     <button class="resize-chip" data-scale="50">50%</button>
@@ -148,27 +151,59 @@
                                     <button class="resize-chip" data-scale="200">200%</button>
                                     <button class="resize-chip" data-scale="300">300%</button>
                                 </div>
+                                <details class="raster-more"><summary>Custom percentage</summary>
                                 <div class="raster-custom-row">
-                                    <label class="raster-custom-label" for="resize-custom">Custom</label>
-                                    <input id="resize-custom" type="number" min="1" max="500" class="raster-custom-input" placeholder="100">
+                                    <label class="raster-custom-label" for="resize-custom">Scale</label>
+                                    <input id="resize-custom" type="number" min="1" max="500" required class="raster-custom-input" placeholder="1–500">
                                     <span class="raster-custom-unit">%</span>
-                                    <button id="apply-custom-resize" class="raster-apply-btn">Apply</button>
                                 </div>
+                                </details>
                             </div>
 
-                            <!-- Color Adjustments -->
+                            <footer id="download-footer" data-tab-footer="raster" class="hidden raster-save" tabindex="-1" aria-label="Save a copy">
+                                <a class="raster-finish-crop" href="#raster-crop-actions">Apply or cancel the crop to save ↑</a>
+                                <div class="raster-export-header-row">
+                                    <span class="raster-export-at-label">Save a copy</span>
+                                    <span id="export-size-target" class="raster-export-dims-val">—</span>
+                                    <span id="export-scale-display" class="raster-export-pct-badge">—</span>
+                                </div>
+                                <div class="raster-save-grid">
+                                    <button id="save-resized-jpg-btn" type="button" class="btn-secondary" aria-label="Save as JPG" aria-describedby="size-est-jpg" disabled>
+                                        <strong>Save as JPG</strong>
+                                        <small>Photos · <span id="size-est-jpg">—</span></small>
+                                    </button>
+                                    <button id="save-resized-png-btn" type="button" class="btn-primary" aria-label="Save as PNG" aria-describedby="size-est-png" disabled>
+                                        <strong>Save as PNG</strong>
+                                        <small>Clear edges · <span id="size-est-png">—</span></small>
+                                    </button>
+                                    <button id="save-resized-webp-btn" type="button" class="btn-secondary" aria-label="Save as WebP" aria-describedby="size-est-webp" disabled>
+                                        <strong>Save as WebP</strong>
+                                        <small>For the web · <span id="size-est-webp">—</span></small>
+                                    </button>
+                                    <button id="save-resized-tga-btn" type="button" class="btn-secondary" aria-label="Save as TGA" aria-describedby="size-est-tga" disabled>
+                                        <strong>Save as TGA</strong>
+                                        <small>3D textures · <span id="size-est-tga">—</span></small>
+                                    </button>
+                                </div>
+                                <label class="raster-transparency">
+                                    <input id="preserve-alpha-png" type="checkbox" checked> Keep transparent areas (not JPG)
+                                </label>
+                            </footer>
+
+                            <!-- Filters -->
                             <div class="raster-control-block raster-adjust-block">
                                 <div class="raster-control-header">
-                                    <span class="raster-control-title">Color Adjustments</span>
+                                    <span class="raster-control-title">Filters</span>
                                     <button id="raster-adjust-reset" type="button" class="raster-adjust-reset">Reset</button>
                                 </div>
                                 <div class="raster-preset-row" role="group" aria-label="Filter presets">
                                     <button class="raster-preset-chip active" type="button" data-preset="original">Original</button>
                                     <button class="raster-preset-chip" type="button" data-preset="warm">Warm</button>
                                     <button class="raster-preset-chip" type="button" data-preset="cool">Cool</button>
-                                    <button class="raster-preset-chip" type="button" data-preset="mono">Mono</button>
+                                    <button class="raster-preset-chip" type="button" data-preset="mono">B&amp;W</button>
                                     <button class="raster-preset-chip" type="button" data-preset="fade">Fade</button>
                                 </div>
+                                <details class="raster-more"><summary>Light and color</summary>
                                 <div class="raster-adjust-grid">
                                     <div class="raster-adjust-row">
                                         <label class="raster-adjust-label" for="raster-adjust-brightness">Brightness</label>
@@ -211,92 +246,8 @@
                                         <output class="raster-adjust-value" data-adjust-value="clarity">0</output>
                                     </div>
                                 </div>
-                            </div>
-
-                            <!-- Export Size Preview -->
-                            <div class="raster-export-block">
-                                <div class="raster-export-header-row">
-                                    <span class="raster-export-at-label">Exporting at</span>
-                                    <span id="export-size-target" class="raster-export-dims-val">—</span>
-                                    <span id="export-scale-display" class="raster-export-pct-badge">—</span>
-                                </div>
-                                <div class="raster-fmt-cards">
-                                    <div class="raster-fmt-card">
-                                        <div class="raster-fmt-name">JPG</div>
-                                        <div class="raster-fmt-desc">Smallest</div>
-                                        <div id="size-est-jpg" class="raster-fmt-size">—</div>
-                                    </div>
-                                    <div class="raster-fmt-card raster-fmt-featured">
-                                        <div class="raster-fmt-name">PNG</div>
-                                        <div class="raster-fmt-desc">Lossless</div>
-                                        <div id="size-est-png" class="raster-fmt-size">—</div>
-                                    </div>
-                                    <div class="raster-fmt-card">
-                                        <div class="raster-fmt-name">WEBP</div>
-                                        <div class="raster-fmt-desc">Small · Alpha</div>
-                                        <div id="size-est-webp" class="raster-fmt-size">—</div>
-                                    </div>
-                                    <div class="raster-fmt-card">
-                                        <div class="raster-fmt-name">TGA</div>
-                                        <div class="raster-fmt-desc">Raw</div>
-                                        <div id="size-est-tga" class="raster-fmt-size">—</div>
-                                    </div>
-                                </div>
+                                </details>
                             </div>
                           </div>
                         </div><!-- end raster-content -->
                     </div><!-- end tab-raster -->
-
-<footer id="download-footer" data-tab-footer="raster" class="hidden raster-dl-footer raster-v2" tabindex="-1" aria-label="Export image">
-    <div class="raster-dl-grid">
-        <!-- JPG -->
-        <div class="raster-dl-item">
-            <button id="save-resized-jpg-btn" class="raster-dl-btn btn-secondary" disabled>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
-                </svg>
-                Save as JPG
-            </button>
-            <span class="raster-dl-hint">Smallest · No alpha</span>
-        </div>
-        <!-- PNG (primary) -->
-        <div class="raster-dl-item raster-dl-featured">
-            <button id="save-resized-png-btn" class="raster-dl-btn btn-primary" disabled>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
-                </svg>
-                Save as PNG
-            </button>
-            <label class="raster-dl-alpha-toggle">
-                <input id="preserve-alpha-png" type="checkbox" class="accent-blue-500 cursor-pointer" checked>
-                <span>Include alpha</span>
-            </label>
-        </div>
-        <!-- WEBP -->
-        <div class="raster-dl-item">
-            <button id="save-resized-webp-btn" class="raster-dl-btn btn-secondary" disabled>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
-                </svg>
-                Save as WEBP
-            </button>
-            <label class="raster-dl-alpha-toggle">
-                <input id="preserve-alpha-webp" type="checkbox" class="accent-blue-500 cursor-pointer" checked>
-                <span>Include alpha</span>
-            </label>
-        </div>
-        <!-- TGA -->
-        <div class="raster-dl-item">
-            <button id="save-resized-tga-btn" class="raster-dl-btn btn-secondary" disabled>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
-                </svg>
-                Save as TGA
-            </button>
-            <label class="raster-dl-alpha-toggle">
-                <input id="preserve-alpha-tga" type="checkbox" class="accent-blue-500 cursor-pointer" checked>
-                <span>Include alpha</span>
-            </label>
-        </div>
-    </div>
-</footer>

@@ -35,9 +35,14 @@ Apple Design for input, feedback, and motion. Unslop is by Damir Sokolovsky
 | Bambu 3D | Source strip and model-first canvas. Source, Print, Colors, and Export open one inspector at a time without moving the left rail. |
 | Logo | The same model-first layout. Type edits the logo and contains printable presets and Advanced HTML; use Source to switch to an image. |
 | Raster | A single image intake; an aspect-aware canvas and adjacent output/adjustment controls, stacked on mobile. |
-| Bulk | Folder selection and usable pre-sets before import, then a size estimate immediately next to the ZIP action. |
+| Bulk | Choose pictures or a folder, check and remove individual items, then save a named ZIP next to its size estimate. |
 | PDF | One chooser per task; document order, ranges, and finishing stay editable. Combine offers a jump between selected pages and export settings without changing the document or opening the on-screen keyboard. |
-| Annotate | Named touch targets above the canvas; export follows the image instead of an empty export shelf. |
+| Annotate | On desktop, drawing tools and save buttons sit beside the canvas. Narrow screens get labeled tools above it and a shortcut to the save buttons below. |
+
+The cover and Guides use tasks as well as tool names. Each starter example
+goes through the real importer. Only ask about replacing the shared picture
+after decoding succeeds and when there are edits to protect. Keep editing
+is the safe default and cancelling also works with Escape.
 
 Plain wheel and vertical touch inputs scroll the page over a 3D canvas.
 3D gestures is explicit; the surrounding buttons also orbit and zoom without

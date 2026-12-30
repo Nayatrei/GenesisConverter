@@ -5,7 +5,7 @@ import {
     PDF_IMAGE_EXPORT_MAX_TOTAL_BYTES,
     sanitizePdfFilename,
     validatePdfImageExportPlan
-} from './pdf-utils.js?v=r-14bc2f09ca369715';
+} from './pdf-utils.js?v=r-98cf678db3f60f95';
 import {
     canvasToBlobAsync,
     estimateSizeBytes,
@@ -13,17 +13,19 @@ import {
     formatBytes,
     getRasterExtension,
     sanitizeFileComponent
-} from '../raster-utils.js?v=r-14bc2f09ca369715';
-import { createZipFile } from '../export3d.js?v=r-14bc2f09ca369715';
-import { createImageToPdfController } from './pdf-image-to-pdf.js?v=r-14bc2f09ca369715';
-import { createPdfOcrController } from './pdf-ocr.js?v=r-14bc2f09ca369715';
-import { createPdfCompressionController } from './pdf-compress-ui.js?v=r-14bc2f09ca369715';
+} from '../raster-utils.js?v=r-98cf678db3f60f95';
+import { createZipFile } from '../shared/zip.js?v=r-98cf678db3f60f95';
+import { createImageToPdfController } from './pdf-image-to-pdf.js?v=r-98cf678db3f60f95';
+import { createPdfOcrController } from './pdf-ocr.js?v=r-98cf678db3f60f95';
+import { createPdfCompressionController } from './pdf-compress-ui.js?v=r-98cf678db3f60f95';
+
+import { createImportQueue } from '../shared/import-queue.js?v=r-98cf678db3f60f95';
+
+import { createPagePreviews, localPdfFonts, PREVIEW_GROUP_SIZE } from './pdf-previews.js?v=r-98cf678db3f60f95';
 
 let pdfLibPromise = null;
 let pdfJsPromise = null;
 
-const MAX_THUMBS = 60;
-const THUMB_WIDTH = 160;
 const MAX_REVIEW_THUMBS = 12;
 const STEP_COUNT = 3;
 const IMAGE_EXPORT_FORMATS = ['png', 'jpg', 'webp', 'tga'];
@@ -60,16 +62,16 @@ async function exportCanvasToImageBlob(canvas, format) {
 
 async function getPdfLib() {
     if (!pdfLibPromise) {
-        pdfLibPromise = import('../../vendor/pdf-lib/pdf-lib.esm.min.js?v=r-14bc2f09ca369715');
+        pdfLibPromise = import('../../vendor/pdf-lib/pdf-lib.esm.min.js?v=r-98cf678db3f60f95');
     }
     return pdfLibPromise;
 }
 
 async function getPdfJs() {
     if (!pdfJsPromise) {
-        pdfJsPromise = import('../../vendor/pdfjs/pdf.min.mjs?v=r-14bc2f09ca369715').then((pdfjs) => {
+        pdfJsPromise = import('../../vendor/pdfjs/pdf.min.mjs?v=r-98cf678db3f60f95').then((pdfjs) => {
             pdfjs.GlobalWorkerOptions.workerSrc =
-                new URL('../../vendor/pdfjs/pdf.worker.min.mjs?v=r-14bc2f09ca369715', import.meta.url).href;
+                new URL('../../vendor/pdfjs/pdf.worker.min.mjs?v=r-98cf678db3f60f95', import.meta.url).href;
             return pdfjs;
         });
     }
@@ -83,6 +85,18 @@ export function createPdfTabController({
     downloadBlob
 }) {
     let nextId = 1;
+    const wideLayout = window.matchMedia('(min-width: 1024px)');
+    const readPdf = createImportQueue(2);
+    let disposed = false;
+    const isCurrent = (item) => !disposed && state.pdf.files.includes(item);
+    const previews = createPagePreviews({ getPdfJs, isCurrent, onChange: patchThumbCell });
+    const footerHome = document.createComment('PDF export on small screens and finishing steps');
+    elements.pdf.mergeFooter?.before(footerHome);
+    const combineRail = elements.pdf.guidedShell?.querySelector('.pdf-combine-action');
+    const nameField = elements.pdf.outputName?.closest('.pdf-output-field');
+    const nameHome = document.createComment('Combined PDF name');
+    nameField?.before(nameHome);
+    const imageHeading = document.getElementById('pdf-images-heading');
     const imageToPdfController = createImageToPdfController({
         state,
         elements,
@@ -111,6 +125,7 @@ export function createPdfTabController({
             state.pdf.activeStep = 1;
         }
         syncTaskUi();
+        if (PDF_DOCUMENT_TASKS.has(task)) renderPreview();
         if (task === 'images-pdf') imageToPdfController.render();
         if (task === 'ocr') ocrController.render();
         if (task === 'compress') compressionController.render();
@@ -189,6 +204,14 @@ export function createPdfTabController({
 
         const pdfTabIsActive = state.activeTab === 'pdf';
         elements.pdf.mergeFooter?.classList.toggle('hidden', !pdfTabIsActive || !usesPdfDocuments);
+        if (nameField && elements.pdf.imageExportBtn) {
+            const images = task === 'pdf-images';
+            if (images) elements.pdf.imageExportBtn.before(nameField);
+            else nameHome.after(nameField);
+            elements.pdf.outputName.value = images
+                ? state.pdf.outputName.replace(/\.pdf$/i, '')
+                : state.pdf.outputName;
+        }
 
         syncStepUi();
     }
@@ -271,6 +294,22 @@ export function createPdfTabController({
         const hasErrors = errorCount > 0;
         const isReading = state.pdf.files.some((item) => item.status === 'loading');
         const isBusy = isReading || state.pdf.isMerging;
+        const finish = state.pdf.finish;
+        let removedMark = false;
+        if (!isBusy && !hasErrors) {
+            for (const mark of [finish.stamp, finish.signature]) {
+                if (mark.target && !outputEntries.some(entry => isMarkTarget(mark, entry))) {
+                    mark.enabled = false;
+                    mark.target = null;
+                    removedMark = true;
+                }
+            }
+            if (!totalFiles) {
+                finish.signature.enabled = finish.stamp.enabled = finish.pageNumbers.enabled = false;
+                finish.signature.text = '';
+            }
+            if (!totalFiles || removedMark) syncFinishControlsFromState();
+        }
         const canExport = totalFiles > 0
             && readyFiles === totalFiles
             && !hasErrors
@@ -284,7 +323,9 @@ export function createPdfTabController({
         elements.pdf.documentSidebarMode?.toggleAttribute('data-has-files', totalFiles > 0);
         elements.pdf.documentSidebarMode?.toggleAttribute('data-has-errors', hasErrors);
         if (elements.pdf.mergeBtn) elements.pdf.mergeBtn.disabled = !canExport;
-        if (elements.pdf.imageExportBtn) elements.pdf.imageExportBtn.disabled = !canExport;
+        if (elements.pdf.imageExportBtn) {
+            elements.pdf.imageExportBtn.disabled = !canExport || elements.pdf.imageWidthInput?.validity.valid === false;
+        }
         if (elements.pdf.nextBtn) elements.pdf.nextBtn.disabled = !canExport;
         if (elements.pdf.selectAllBtn) elements.pdf.selectAllBtn.disabled = readyFiles === 0 || isBusy;
         if (elements.pdf.clearBtn) elements.pdf.clearBtn.disabled = totalPages === 0 || isBusy;
@@ -315,6 +356,8 @@ export function createPdfTabController({
             setStatus('Select at least one output page.', 'error');
         } else if (getActiveTask() === 'pdf-images') {
             setStatus(`${totalPages} selected page${totalPages === 1 ? '' : 's'} ready to save as images.`, 'ready');
+        } else if (removedMark) {
+            setStatus('A page with a signature or stamp was removed. You can add it to another page in Finishing.', 'muted');
         } else {
             setStatus(`${totalPages} selected page${totalPages === 1 ? '' : 's'} ready to combine.`, 'ready');
         }
@@ -412,13 +455,14 @@ export function createPdfTabController({
                 ? 'Reading pages...'
                 : item.error
                     ? item.error
-                    : `${item.selectedIndices.length} of ${item.pageCount} pages in output`;
+                    : `${item.selectedIndices.length} of ${item.pageCount} selected`;
 
             info.append(name, meta);
             top.appendChild(info);
             card.appendChild(top);
 
             if (isReady && item.pageCount > 0) {
+                if (item.pageCount > PREVIEW_GROUP_SIZE) card.appendChild(makePagePager(item));
                 card.appendChild(buildThumbGrid(item, outputOrder));
             } else if (item.status === 'loading') {
                 const skeleton = document.createElement('div');
@@ -429,15 +473,54 @@ export function createPdfTabController({
 
             list.appendChild(card);
         });
+        requestPreviews();
+    }
+
+    function showPage(item, index) {
+        const pageIndex = Math.max(0, Math.min(index, item.pageCount - 1));
+        item.previewStart = pageIndex - pageIndex % PREVIEW_GROUP_SIZE;
+        state.pdf.focusedPage = { fileId: item.id, pageIndex };
+        renderPreview();
+        syncFocusedActions();
+        const button = elements.pdf.previewList.querySelector(
+            `.pdf-thumb[data-id="${cssEscape(item.id)}"][data-page="${pageIndex}"] .pdf-thumb-preview`
+        );
+        button?.focus({ preventScroll: true });
+        button?.scrollIntoView({ block: 'nearest' });
+    }
+
+    function makePagePager(item) {
+        const row = document.createElement('div');
+        row.className = 'pdf-page-pager';
+        row.setAttribute('role', 'group');
+        row.setAttribute('aria-label', 'Pages in ' + item.name);
+        const start = item.previewStart;
+        const end = Math.min(start + PREVIEW_GROUP_SIZE, item.pageCount);
+        row.innerHTML = `
+            <button type="button" class="btn-secondary" aria-label="Previous pages">←</button>
+            <label>Go to page <input type="number" inputmode="numeric" min="1" max="${item.pageCount}" step="1" required></label>
+            <button type="button" class="btn-secondary">Go</button>
+            <button type="button" class="btn-secondary" aria-label="Next pages">→</button>
+            <span>Pages ${start + 1}–${end} of ${item.pageCount}</span>`;
+        const [prev, go, next] = row.querySelectorAll('button');
+        const input = row.querySelector('input');
+        input.value = start + 1;
+        prev.disabled = !start;
+        next.disabled = end >= item.pageCount;
+        prev.onclick = () => showPage(item, start - PREVIEW_GROUP_SIZE);
+        next.onclick = () => showPage(item, end);
+        go.onclick = () => { if (input.reportValidity()) showPage(item, input.valueAsNumber - 1); };
+        input.onkeydown = event => { if (event.key === 'Enter') go.click(); };
+        return row;
     }
 
     function buildThumbGrid(item, outputOrder) {
         const includedPages = new Set(item.selectedIndices);
-        const thumbCount = Math.min(item.pageCount, MAX_THUMBS);
+        const end = Math.min(item.pageCount, item.previewStart + PREVIEW_GROUP_SIZE);
         const grid = document.createElement('div');
         grid.className = 'pdf-thumb-grid';
 
-        for (let pageIndex = 0; pageIndex < thumbCount; pageIndex += 1) {
+        for (let pageIndex = item.previewStart; pageIndex < end; pageIndex += 1) {
             const included = includedPages.has(pageIndex);
             const focused = state.pdf.focusedPage?.fileId === item.id
                 && state.pdf.focusedPage?.pageIndex === pageIndex;
@@ -460,12 +543,7 @@ export function createPdfTabController({
 
             const frame = document.createElement('span');
             frame.className = 'pdf-thumb-frame';
-            const dataUrl = item.thumbs?.[pageIndex];
-            if (dataUrl) {
-                frame.appendChild(createThumbImage(dataUrl, rotation));
-            } else {
-                frame.classList.add('is-loading');
-            }
+            fillFrame(frame, item, pageIndex);
             preview.appendChild(frame);
 
             if (outputNumber) {
@@ -502,99 +580,46 @@ export function createPdfTabController({
             grid.appendChild(cell);
         }
 
-        if (item.pageCount > MAX_THUMBS) {
-            const more = document.createElement('div');
-            more.className = 'pdf-thumb-overflow';
-            more.textContent = `The first ${MAX_THUMBS} pages are previewed. Use the range field on the left for the remaining ${item.pageCount - MAX_THUMBS}.`;
-            grid.appendChild(more);
-        }
-
         return grid;
     }
 
-    async function renderThumbnails(item) {
-        if (item.thumbStatus === 'rendering' || item.thumbStatus === 'done') return;
-        item.thumbStatus = 'rendering';
-
-        let doc = null;
-        try {
-            const pdfjs = await getPdfJs();
-            doc = await pdfjs.getDocument({
-                data: item.bytes.slice(),
-                standardFontDataUrl: new URL('../../vendor/pdfjs/standard_fonts/', import.meta.url).href,
-                isEvalSupported: false,
-                disableAutoFetch: true,
-                disableStream: true
-            }).promise;
-
-            const count = Math.min(doc.numPages, MAX_THUMBS);
-            if (!Array.isArray(item.thumbs)) {
-                item.thumbs = new Array(item.pageCount).fill(null);
+    function requestPreviews() {
+        const entries = getOutputEntries();
+        const step = state.pdf.activeStep;
+        const finish = getFocusedEntry(entries) || entries[0];
+        const needed = step === 3 ? entries.slice(0, MAX_REVIEW_THUMBS)
+            : step === 2 ? [finish] : [entries[0]];
+        for (const item of getReadyItems()) {
+            const indices = needed.filter(entry => entry?.item === item).map(entry => entry.sourceIndex);
+            if (step === 1) {
+                const end = Math.min(item.previewStart + PREVIEW_GROUP_SIZE, item.pageCount);
+                for (let i = item.previewStart; i < end; i++) indices.push(i);
             }
-            if (!Array.isArray(item.pageSizes)) {
-                item.pageSizes = new Array(item.pageCount).fill(null);
-            }
-
-            for (let pageNumber = 1; pageNumber <= count; pageNumber += 1) {
-                if (!state.pdf.files.includes(item)) break;
-
-                const page = await doc.getPage(pageNumber);
-                const base = page.getViewport({ scale: 1 });
-                item.pageSizes[pageNumber - 1] = { width: base.width, height: base.height };
-                const scale = THUMB_WIDTH / Math.max(base.width, 1);
-                const viewport = page.getViewport({ scale });
-                const canvas = document.createElement('canvas');
-                canvas.width = Math.max(1, Math.ceil(viewport.width));
-                canvas.height = Math.max(1, Math.ceil(viewport.height));
-                const context = canvas.getContext('2d', { alpha: false });
-                if (!context) throw new Error('Canvas preview is unavailable.');
-                context.fillStyle = '#ffffff';
-                context.fillRect(0, 0, canvas.width, canvas.height);
-                // 'print' intent skips requestAnimationFrame scheduling, so
-                // thumbnails keep rendering while this tab is in the background.
-                await page.render({ canvasContext: context, viewport, intent: 'print' }).promise;
-                item.thumbs[pageNumber - 1] = canvas.toDataURL('image/jpeg', 0.86);
-                page.cleanup();
-                patchThumbCell(item, pageNumber - 1);
-            }
-
-            item.thumbStatus = 'done';
-        } catch (error) {
-            console.error('PDF thumbnail render error:', error);
-            item.thumbStatus = 'error';
-        } finally {
-            if (doc) {
-                try { await doc.destroy(); } catch { /* no-op */ }
-            }
+            previews.request(item, indices);
         }
     }
 
     function patchThumbCell(item, pageIndex) {
-        const dataUrl = item.thumbs?.[pageIndex];
-        if (!dataUrl) return;
-        const cell = elements.pdf.previewList?.querySelector(
-            `.pdf-thumb[data-id="${cssEscape(item.id)}"][data-page="${pageIndex}"]`
+        if (state.pdf.activeStep === 2) return renderFinishPreview();
+        if (state.pdf.activeStep === 3) return renderReview();
+        const frame = elements.pdf.previewList?.querySelector(
+            `.pdf-thumb[data-id="${cssEscape(item.id)}"][data-page="${pageIndex}"] .pdf-thumb-frame`
         );
-        const frame = cell?.querySelector('.pdf-thumb-frame');
-        if (frame && !frame.querySelector('img')) {
-            frame.classList.remove('is-loading');
-            frame.appendChild(createThumbImage(
-                dataUrl,
-                normalizeRotation(item.pageRotations?.[pageIndex] || 0)
-            ));
-        }
-        renderFinishPreview();
-        renderReview();
+        if (frame) fillFrame(frame, item, pageIndex);
+        if (getActiveTask() === 'pdf-images') renderImageExportUi();
     }
 
-    function createThumbImage(dataUrl, rotation = 0) {
+    function fillFrame(frame, item, index) {
+        const src = previews.get(item, index);
+        frame.classList.toggle('is-loading', src === undefined);
+        frame.textContent = src === null ? 'Preview unavailable' : '';
+        if (!src) return;
         const image = document.createElement('img');
         image.className = 'pdf-thumb-img';
         image.alt = '';
         image.loading = 'lazy';
-        image.src = dataUrl;
-        image.style.transform = `rotate(${rotation}deg)`;
-        return image;
+        image.src = src;
+        frame.appendChild(image);
     }
 
     function focusPage(item, pageIndex) {
@@ -712,8 +737,8 @@ export function createPdfTabController({
                 ? 'Reading...'
                 : 'Unreadable';
         const selectedLabel = item.status === 'ready' && !item.error
-            ? `${item.selectedIndices.length} in output`
-            : item.error || pageLabel;
+            ? `${item.selectedIndices.length} selected`
+            : '';
 
         row.innerHTML = `
             <div class="pdf-row-index">${index + 1}</div>
@@ -727,10 +752,10 @@ export function createPdfTabController({
                     <span class="pdf-row-pill">${escapeHtml(pageLabel)}</span>
                 </div>
                 <label class="pdf-range-field">
-                    <span>Output pages</span>
-                    <input type="text" class="pdf-range-input" value="${escapeHtml(item.rangeText)}" ${rangeDisabled ? 'disabled' : ''} aria-label="Output pages for ${escapeHtml(item.name)}">
+                    <span>Keep pages</span>
+                    <input type="text" class="pdf-range-input" placeholder="1, 3-5" value="${escapeHtml(item.rangeText)}" ${rangeDisabled ? 'disabled' : ''} aria-label="Keep pages from ${escapeHtml(item.name)}" aria-describedby="pdf-error-${item.id}" aria-invalid="${Boolean(item.error)}">
                 </label>
-                <div class="pdf-row-error ${item.error ? '' : 'hidden'}">${escapeHtml(item.error)}</div>
+                <div id="pdf-error-${item.id}" class="pdf-row-error ${item.error ? '' : 'hidden'}">${escapeHtml(item.error)}</div>
             </div>
             <div class="pdf-row-actions" aria-label="PDF file actions">
                 <button type="button" class="pdf-icon-btn" data-action="move-up" title="Move file earlier" ${index === 0 ? 'disabled' : ''}>
@@ -756,11 +781,10 @@ export function createPdfTabController({
     }
 
     function updateRowRangeState(row, item) {
-        const selectedLabel = item.error
-            ? item.error
-            : `${item.selectedIndices.length} in output`;
+        const selectedLabel = item.error ? '' : `${item.selectedIndices.length} selected`;
         const metaItems = row.querySelectorAll('.pdf-row-meta span');
         const error = row.querySelector('.pdf-row-error');
+        row.querySelector('.pdf-range-input')?.setAttribute('aria-invalid', String(Boolean(item.error)));
 
         if (metaItems[1]) metaItems[1].textContent = selectedLabel;
         if (error) {
@@ -793,9 +817,9 @@ export function createPdfTabController({
                 pageRotations: {},
                 status: 'loading',
                 error: '',
-                thumbs: null,
-                pageSizes: null,
-                thumbStatus: 'idle'
+                thumbs: new Map(),
+                pageSizes: [],
+                previewStart: 0
             };
             state.pdf.files.push(item);
             return item;
@@ -803,16 +827,19 @@ export function createPdfTabController({
 
         state.pdf.activeStep = 1;
         renderFileList();
-        await Promise.all(createdItems.map(loadPdfItem));
-        renderFileList();
+        await Promise.all(createdItems.map(item => readPdf(() => loadPdfItem(item))));
+        if (!disposed) renderFileList();
     }
 
     async function loadPdfItem(item) {
+        if (!isCurrent(item)) return;
         try {
             const { PDFDocument } = await getPdfLib();
             const buffer = await item.file.arrayBuffer();
+            if (!isCurrent(item)) return;
             const bytes = new Uint8Array(buffer);
             const pdfDoc = await PDFDocument.load(bytes);
+            if (!isCurrent(item)) return;
             const pageCount = pdfDoc.getPageCount();
 
             item.bytes = bytes;
@@ -822,7 +849,6 @@ export function createPdfTabController({
             item.pageRotations ||= {};
             updateItemRange(item);
             ensureFocusedPage();
-            renderThumbnails(item);
         } catch (error) {
             console.error('PDF read error:', error);
             item.bytes = null;
@@ -845,13 +871,14 @@ export function createPdfTabController({
         }
         syncStepUi();
         if (state.pdf.activeStep === 1) {
-            setStatus(`${getOutputEntries().length} output page${getOutputEntries().length === 1 ? '' : 's'} ready.`, 'ready');
+            renderPreview();
+            if (canContinue) setStatus(`${getOutputEntries().length} output page${getOutputEntries().length === 1 ? '' : 's'} ready.`, 'ready');
         } else if (state.pdf.activeStep === 2) {
             renderFinishPreview();
             setStatus('Choose any optional finishing, then review the result.', 'ready');
         } else if (state.pdf.activeStep === 3) {
             renderReview();
-            setStatus('Review complete. Download when the output looks right.', 'ready');
+            setStatus('Check the page order and edits, then save your PDF.', 'ready');
         }
 
         const targets = [elements.pdf.documentSidebarMode, elements.pdf.finishingHeading, elements.pdf.reviewHeading];
@@ -895,7 +922,20 @@ export function createPdfTabController({
             const label = elements.pdf.mergeBtn.querySelector('span');
             if (label) label.textContent = 'Save combined PDF';
         }
-        const showExportJump = isCombineTask && activeStep === 1 && elements.pdf.mergeBtn?.disabled === false;
+        // Keep the same inputs, status and handlers when the screen changes size.
+        const dock = wideLayout.matches && isCombineTask && activeStep === 1 && state.pdf.files.length > 0;
+        const footer = elements.pdf.mergeFooter;
+        if (footer && combineRail && dock !== (footer.parentElement === combineRail)) {
+            const focused = footer.contains(document.activeElement) ? document.activeElement : null;
+            if (dock) combineRail.prepend(footer);
+            else footerHome.after(footer);
+            focused?.focus({ preventScroll: true });
+        }
+        const showExportJump = !wideLayout.matches && activeStep === 1 && elements.pdf.mergeBtn?.disabled === false;
+        if (elements.pdf.goToExport) {
+            elements.pdf.goToExport.href = isCombineTask ? '#pdf-output-heading' : '#pdf-images-heading';
+            elements.pdf.goToExport.firstElementChild.textContent = isCombineTask ? 'Go to export settings' : 'Go to image settings';
+        }
         elements.pdf.goToExport?.classList.toggle('hidden', !showExportJump);
         elements.pdf.returnToSelection?.classList.toggle('hidden', !showExportJump);
         elements.pdf.outputHeading?.classList.toggle('hidden', !isCombineTask);
@@ -912,6 +952,7 @@ export function createPdfTabController({
             const active = button.dataset.pdfFinishTool === toolName;
             button.classList.toggle('active', active);
             button.setAttribute('aria-selected', String(active));
+            button.tabIndex = active ? 0 : -1;
         });
         elements.pdf.finishToolPanels?.forEach((panel) => {
             panel.classList.toggle('hidden', panel.dataset.pdfFinishPanel !== toolName);
@@ -923,13 +964,13 @@ export function createPdfTabController({
         setControlChecked(elements.pdf.signatureEnabled, signature.enabled);
         setControlValue(elements.pdf.signatureText, signature.text);
         setControlValue(elements.pdf.signaturePosition, signature.position);
-        setControlValue(elements.pdf.signatureApplyTo, signature.applyTo);
+        if (!signature.target) setControlValue(elements.pdf.signatureApplyTo, signature.applyTo);
         setControlValue(elements.pdf.signatureSize, signature.size);
 
         setControlChecked(elements.pdf.stampEnabled, stamp.enabled);
         setControlValue(elements.pdf.stampText, stamp.text);
         setControlValue(elements.pdf.stampPosition, stamp.position);
-        setControlValue(elements.pdf.stampApplyTo, stamp.applyTo);
+        if (!stamp.target) setControlValue(elements.pdf.stampApplyTo, stamp.applyTo);
         setControlValue(elements.pdf.stampOpacity, stamp.opacity);
         setControlValue(elements.pdf.stampSize, stamp.size);
         if (elements.pdf.stampOpacityValue) {
@@ -942,28 +983,53 @@ export function createPdfTabController({
         setControlValue(elements.pdf.pageNumberStart, pageNumbers.startAt);
         setControlValue(elements.pdf.pageNumberSize, pageNumbers.size);
         setActiveFinishTool(state.pdf.activeFinishTool || 'signature');
+        syncFinishSwitches();
     }
 
-    function readFinishControls() {
+    function syncFinishSwitches() {
+        for (const input of [elements.pdf.signatureEnabled, elements.pdf.stampEnabled, elements.pdf.pageNumbersEnabled]) {
+            if (input?.nextElementSibling) input.nextElementSibling.textContent = input.checked ? 'On' : 'Off';
+        }
+    }
+
+    function readFinishControls(event) {
         const finish = state.pdf.finish;
+        const input = event.target;
+        // Typing a name or choosing a setting should have a visible effect.
+        if (input.type !== 'checkbox') {
+            const toggle = input.closest('[data-pdf-finish-panel]')?.querySelector('input[type="checkbox"]');
+            if (toggle) toggle.checked = input !== elements.pdf.signatureText || Boolean(input.value.trim());
+        }
+        syncFinishSwitches();
         finish.signature.enabled = Boolean(elements.pdf.signatureEnabled?.checked);
         finish.signature.text = elements.pdf.signatureText?.value.trim() || '';
         finish.signature.position = elements.pdf.signaturePosition?.value || 'bottom-left';
-        finish.signature.applyTo = elements.pdf.signatureApplyTo?.value || 'current';
         finish.signature.size = readBoundedNumber(elements.pdf.signatureSize?.value, 14, 46, 22);
 
         finish.stamp.enabled = Boolean(elements.pdf.stampEnabled?.checked);
         finish.stamp.text = elements.pdf.stampText?.value || 'APPROVED';
         finish.stamp.position = elements.pdf.stampPosition?.value || 'top-right';
-        finish.stamp.applyTo = elements.pdf.stampApplyTo?.value || 'all';
         finish.stamp.opacity = readBoundedNumber(elements.pdf.stampOpacity?.value, 20, 100, 72);
         finish.stamp.size = readBoundedNumber(elements.pdf.stampSize?.value, 18, 64, 28);
 
         finish.pageNumbers.enabled = Boolean(elements.pdf.pageNumbersEnabled?.checked);
         finish.pageNumbers.format = elements.pdf.pageNumberFormat?.value || 'page-total';
         finish.pageNumbers.position = elements.pdf.pageNumberPosition?.value || 'bottom-center';
-        finish.pageNumbers.startAt = readBoundedNumber(elements.pdf.pageNumberStart?.value, 1, 9999, 1);
+        finish.pageNumbers.startAt = Math.round(readBoundedNumber(elements.pdf.pageNumberStart?.value, 1, 9999, 1));
+        if (input === elements.pdf.pageNumberStart && event.type === 'change') input.value = String(finish.pageNumbers.startAt);
         finish.pageNumbers.size = readBoundedNumber(elements.pdf.pageNumberSize?.value, 7, 18, 9);
+
+        // Bind a single-page mark to its source page, not to the preview cursor.
+        for (const key of ['signature', 'stamp']) {
+            const mark = finish[key];
+            const scope = elements.pdf[key + 'ApplyTo'];
+            if (input === scope && scope.value !== 'pinned') {
+                mark.applyTo = scope.value;
+                mark.target = null;
+            }
+            if (!mark.enabled || mark.applyTo !== 'current') mark.target = null;
+            else if (!mark.target && state.pdf.focusedPage) mark.target = { ...state.pdf.focusedPage };
+        }
 
         if (elements.pdf.stampOpacityValue) {
             elements.pdf.stampOpacityValue.textContent = `${finish.stamp.opacity}%`;
@@ -973,6 +1039,9 @@ export function createPdfTabController({
     }
 
     function renderFinishPreview() {
+        // Do not move focus back to a selected output page while people are
+        // editing or re-including removed pages in step 1.
+        if (state.pdf.activeStep !== 2) return;
         const entries = getOutputEntries();
         const focusedEntry = getFocusedEntry(entries) || entries[0] || null;
         if (!focusedEntry) {
@@ -993,15 +1062,23 @@ export function createPdfTabController({
             };
         }
 
-        const dataUrl = focusedEntry.item.thumbs?.[focusedEntry.sourceIndex];
+        requestPreviews();
+        const dataUrl = previews.get(focusedEntry.item, focusedEntry.sourceIndex);
         if (dataUrl && elements.pdf.finishPreviewImage) {
+            const size = focusedEntry.item.pageSizes[focusedEntry.sourceIndex];
+            const ratio = focusedEntry.rotation % 180 ? size.height / size.width : size.width / size.height;
+            const paper = elements.pdf.finishPreviewImage.parentElement;
+            paper.style.aspectRatio = String(ratio);
+            paper.style.width = `min(100%, ${Math.min(540, 500 * ratio)}px)`;
             elements.pdf.finishPreviewImage.src = dataUrl;
-            elements.pdf.finishPreviewImage.style.transform = `rotate(${focusedEntry.rotation}deg)`;
+
             elements.pdf.finishPreviewImage.classList.remove('hidden');
             elements.pdf.finishPreviewEmpty?.classList.add('hidden');
         } else {
             elements.pdf.finishPreviewImage?.classList.add('hidden');
             elements.pdf.finishPreviewEmpty?.classList.remove('hidden');
+            if (elements.pdf.finishPreviewEmpty) elements.pdf.finishPreviewEmpty.textContent =
+                dataUrl === null ? 'Preview unavailable' : 'Loading page…';
         }
 
         if (elements.pdf.finishPageLabel) {
@@ -1009,7 +1086,13 @@ export function createPdfTabController({
                 `Output ${focusedEntry.outputIndex + 1} of ${entries.length} · ${focusedEntry.fileName} · page ${focusedEntry.sourceIndex + 1}`;
         }
         syncFinishPager(focusedEntry.outputIndex, entries.length);
-        renderFinishOverlays(focusedEntry, entries);
+        const start = state.pdf.finish.pageNumbers.startAt;
+        for (const option of elements.pdf.pageNumberFormat?.options || []) {
+            const sample = formatPageNumber(option.value, start, start + entries.length - 1);
+            if (option.text !== sample) option.text = sample;
+        }
+        if (dataUrl) renderFinishOverlays(focusedEntry, entries);
+        else hideFinishOverlays();
         syncFocusedActions();
     }
 
@@ -1035,9 +1118,24 @@ export function createPdfTabController({
 
     function renderFinishOverlays(entry, entries) {
         const finish = state.pdf.finish;
+        for (const key of ['signature', 'stamp']) {
+            const mark = finish[key];
+            const scope = elements.pdf[key + 'ApplyTo'];
+            if (!scope) continue;
+            const target = entries.find(candidate => isMarkTarget(mark, candidate));
+            const pinned = target && target !== entry;
+            const option = scope.querySelector('[value="pinned"]');
+            if (pinned) {
+                const label = `Page ${target.outputIndex + 1}`;
+                if (option) option.text = label;
+                else scope.add(new Option(label, 'pinned'));
+            }
+            if (!pinned) option?.remove();
+            scope.value = pinned ? 'pinned' : mark.applyTo;
+        }
         const signatureVisible = finish.signature.enabled
             && Boolean(finish.signature.text)
-            && scopeIncludesEntry(finish.signature.applyTo, entry, entries);
+            && scopeIncludesEntry(finish.signature, entry, entries);
         updateLiveOverlay(elements.pdf.finishSignaturePreview, {
             visible: signatureVisible,
             text: finish.signature.text,
@@ -1047,7 +1145,7 @@ export function createPdfTabController({
         });
 
         const stampVisible = finish.stamp.enabled
-            && scopeIncludesEntry(finish.stamp.applyTo, entry, entries);
+            && scopeIncludesEntry(finish.stamp, entry, entries);
         updateLiveOverlay(elements.pdf.finishStampPreview, {
             visible: stampVisible,
             text: finish.stamp.text,
@@ -1095,6 +1193,9 @@ export function createPdfTabController({
 
     function renderReview() {
         const entries = getOutputEntries();
+        renderImageExportUi(entries);
+        if (state.pdf.activeStep !== 3) return;
+        requestPreviews();
         const finishingCount = countFinishingTools();
 
         if (elements.pdf.reviewFileCount) {
@@ -1117,12 +1218,7 @@ export function createPdfTabController({
 
                 const frame = document.createElement('div');
                 frame.className = 'pdf-review-page-frame';
-                const dataUrl = entry.item.thumbs?.[entry.sourceIndex];
-                if (dataUrl) {
-                    frame.appendChild(createThumbImage(dataUrl, entry.rotation));
-                } else {
-                    frame.classList.add('is-loading');
-                }
+                fillFrame(frame, entry.item, entry.sourceIndex);
 
                 const meta = document.createElement('div');
                 meta.className = 'pdf-review-page-meta';
@@ -1132,6 +1228,7 @@ export function createPdfTabController({
                 source.textContent = multipleFiles
                     ? `${entry.fileName} · ${entry.sourceIndex + 1}`
                     : `page ${entry.sourceIndex + 1}`;
+                source.title = source.textContent;
                 meta.append(order, source);
 
                 card.append(frame, meta);
@@ -1162,7 +1259,6 @@ export function createPdfTabController({
             });
         }
 
-        renderImageExportUi(entries);
     }
 
     function getEntryPixelDims(entry, targetWidth) {
@@ -1185,6 +1281,14 @@ export function createPdfTabController({
         if (elements.pdf.imageWidthInput) {
             elements.pdf.imageWidthInput.value = String(width);
         }
+        updateImageWidthUi();
+    }
+
+    function updateImageWidthUi() {
+        // Width changes affect the image estimate, not selection or review thumbnails.
+        if (elements.pdf.imageExportBtn) {
+            elements.pdf.imageExportBtn.disabled = elements.pdf.mergeBtn.disabled || !elements.pdf.imageWidthInput.validity.valid;
+        }
         renderImageExportUi();
     }
 
@@ -1196,14 +1300,16 @@ export function createPdfTabController({
 
     function renderImageExportUi(entries = getOutputEntries()) {
         const settings = state.pdf.imageExport;
+        const input = elements.pdf.imageWidthInput;
+        const valid = !input || input.validity.valid;
+        if (input) input.setAttribute('aria-invalid', String(!valid));
 
         elements.pdf.imageWidthChips?.forEach((chip) => {
             const chipWidth = Number.parseInt(chip.dataset.pdfImageWidth, 10);
-            chip.classList.toggle('active', chipWidth === settings.targetWidth);
+            const active = valid && chipWidth === settings.targetWidth;
+            chip.classList.toggle('active', active);
+            chip.setAttribute('aria-pressed', String(active));
         });
-        if (elements.pdf.imageWidthInput && document.activeElement !== elements.pdf.imageWidthInput) {
-            elements.pdf.imageWidthInput.value = String(settings.targetWidth);
-        }
         elements.pdf.imageFormatCards?.forEach((card) => {
             const active = card.dataset.pdfImageFormat === settings.format;
             card.classList.toggle('active', active);
@@ -1211,11 +1317,12 @@ export function createPdfTabController({
         });
 
         const firstEntry = entries[0] || null;
-        const dims = firstEntry ? getEntryPixelDims(firstEntry, settings.targetWidth) : null;
+        const dims = valid && firstEntry ? getEntryPixelDims(firstEntry, settings.targetWidth) : null;
         if (elements.pdf.imageExportDims) {
-            elements.pdf.imageExportDims.textContent = dims
-                ? `${dims.width} × ${dims.height} px${entries.length > 1 ? ' · first page' : ''}`
-                : '—';
+            const capped = dims && dims.width < settings.targetWidth;
+            elements.pdf.imageExportDims.textContent = !valid ? 'Enter a whole number from 16 to 8,192.'
+                : dims ? `${dims.width} × ${dims.height} px${entries.length > 1 ? ' · first page' : ''}${capped ? ' · reduced to fit' : ''}`
+                    : '—';
         }
 
         const estimateTargets = {
@@ -1246,21 +1353,21 @@ export function createPdfTabController({
         if (finish.signature.enabled && finish.signature.text) {
             rows.push({
                 label: 'Signature',
-                value: `${finish.signature.text} · ${scopeLabel(finish.signature.applyTo)}`,
+                value: `${finish.signature.text} · ${scopeLabel(finish.signature, entries)}`,
                 active: true
             });
         }
         if (finish.stamp.enabled) {
             rows.push({
                 label: 'Stamp / watermark',
-                value: `${finish.stamp.text} · ${scopeLabel(finish.stamp.applyTo)}`,
+                value: `${finish.stamp.text} · ${scopeLabel(finish.stamp, entries)}`,
                 active: true
             });
         }
         if (finish.pageNumbers.enabled) {
             rows.push({
                 label: 'Page numbers',
-                value: `${formatLabel(finish.pageNumbers.format)} · ${positionLabel(finish.pageNumbers.position)}`,
+                value: `${formatPageNumber(finish.pageNumbers.format, finish.pageNumbers.startAt, finish.pageNumbers.startAt + entries.length - 1)} · ${positionLabel(finish.pageNumbers.position)}`,
                 active: true
             });
         }
@@ -1324,15 +1431,14 @@ export function createPdfTabController({
             document: finishedDoc,
             entries: outputEntries,
             finish: state.pdf.finish,
-            focusedPage: state.pdf.focusedPage,
             fonts,
             signatureAsset,
             degrees,
             rgb
         });
 
-        finishedDoc.setProducer('Genesis Image Tools');
-        finishedDoc.setCreator('Genesis Image Tools PDF Guided Finish');
+        finishedDoc.setProducer('Genesis Editor');
+        finishedDoc.setCreator('Genesis Editor PDF Guided Finish');
         finishedDoc.setModificationDate(new Date());
 
         onProgress?.({ stage: 'saving' });
@@ -1406,6 +1512,7 @@ export function createPdfTabController({
     }
 
     async function exportPagesAsImages() {
+        if (elements.pdf.imageWidthInput && !elements.pdf.imageWidthInput.reportValidity()) return;
         const items = getValidMergeItems();
         const outputEntries = getOutputEntries();
         if (!items.length || !outputEntries.length || elements.pdf.imageExportBtn?.disabled) return;
@@ -1449,7 +1556,7 @@ export function createPdfTabController({
             const pdfjs = await getPdfJs();
             doc = await pdfjs.getDocument({
                 data: finished.bytes,
-                standardFontDataUrl: new URL('../../vendor/pdfjs/standard_fonts/', import.meta.url).href,
+                ...localPdfFonts,
                 isEvalSupported: false,
                 disableAutoFetch: true,
                 disableStream: true
@@ -1457,7 +1564,8 @@ export function createPdfTabController({
 
             const stem = sanitizeFileComponent(
                 String(state.pdf.outputName || '').replace(/\.pdf$/i, ''),
-                'pages'
+                'pages',
+                { stripExtension: false }
             );
             const pageTotal = doc.numPages;
             const digits = Math.max(2, String(pageTotal).length);
@@ -1565,7 +1673,40 @@ export function createPdfTabController({
         }
     }
 
+    function hasInput(task) {
+        if (task === 'compress') return Boolean(state.pdf.compression?.file);
+        if (task === 'ocr') return Boolean(state.pdf.ocr?.file || state.pdf.ocr?.text);
+        if (task === 'images-pdf') return Boolean(state.pdf.imagesToPdf?.items?.length);
+        return state.pdf.files.length > 0;
+    }
+
+    async function tryExample(button) {
+        const task = getActiveTask();
+        if (hasInput(task)) return;
+        button.disabled = true;
+        button.textContent = 'Opening example…';
+        let label = 'Try an example';
+        try {
+            const { makePdfExamples } = await import('./pdf-examples.js?v=r-98cf678db3f60f95');
+            const files = await makePdfExamples(task, getPdfLib);
+            if (state.activeTab !== 'pdf' || task !== getActiveTask() || hasInput(task)) return;
+            if (task === 'compress') compressionController.setFiles(files);
+            else if (task === 'ocr') ocrController.setFileList(files);
+            else if (task === 'images-pdf') await imageToPdfController.addFiles(files);
+            else await addPdfFiles(files);
+        } catch {
+            label = 'Could not open example. Try again';
+        } finally {
+            button.textContent = label;
+            button.disabled = false;
+        }
+    }
+
     function bindEvents() {
+        wideLayout.addEventListener('change', syncStepUi);
+        for (const button of document.querySelectorAll('#tab-pdf .pdf-try-example')) {
+            button.addEventListener('click', () => void tryExample(button));
+        }
 
         elements.pdf.taskButtons?.forEach((button) => {
             button.addEventListener('click', () => {
@@ -1611,6 +1752,11 @@ export function createPdfTabController({
 
             item.rangeText = input.value;
             updateItemRange(item);
+            if (!item.error && item.selectedIndices.length) {
+                const pageIndex = item.selectedIndices[0];
+                item.previewStart = pageIndex - pageIndex % PREVIEW_GROUP_SIZE;
+                state.pdf.focusedPage = { fileId: item.id, pageIndex };
+            }
             updateRowRangeState(row, item);
         });
 
@@ -1656,6 +1802,11 @@ export function createPdfTabController({
             const action = event.target.closest('[data-page-action]')?.dataset.pageAction;
             if (action === 'toggle') togglePageSelection(item, pageIndex);
             else focusPage(item, pageIndex);
+            if (event.detail === 0 && action) {
+                elements.pdf.previewList.querySelector(
+                    `.pdf-thumb[data-id="${cssEscape(item.id)}"][data-page="${pageIndex}"] [data-page-action="${action}"]`
+                )?.focus({ preventScroll: true });
+            }
         });
 
         elements.pdf.selectAllBtn?.addEventListener('click', selectAllPages);
@@ -1672,8 +1823,16 @@ export function createPdfTabController({
         elements.pdf.backBtn?.addEventListener('click', () => goToStep(state.pdf.activeStep - 1));
         elements.pdf.nextBtn?.addEventListener('click', () => goToStep(state.pdf.activeStep + 1));
 
-        elements.pdf.finishToolButtons?.forEach((button) => {
+        elements.pdf.finishToolButtons?.forEach((button, index, buttons) => {
             button.addEventListener('click', () => setActiveFinishTool(button.dataset.pdfFinishTool));
+            button.addEventListener('keydown', event => {
+                const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: buttons.length - 1 }[event.key];
+                if (!Number.isInteger(next)) return;
+                event.preventDefault();
+                const target = buttons[(next + buttons.length) % buttons.length];
+                setActiveFinishTool(target.dataset.pdfFinishTool);
+                target.focus();
+            });
         });
 
         [
@@ -1706,7 +1865,12 @@ export function createPdfTabController({
         });
         elements.pdf.goToExport?.addEventListener('click', (event) => {
             event.preventDefault();
-            if (elements.pdf.mergeBtn?.disabled === false) revealPdfTarget(elements.pdf.mergeFooter, elements.pdf.outputHeading);
+            if (elements.pdf.mergeBtn?.disabled !== false) return;
+            if (getActiveTask() === 'pdf-images') {
+                revealPdfTarget(elements.pdf.imageExportBtn.closest('.pdf-image-export'), imageHeading);
+            } else {
+                revealPdfTarget(elements.pdf.mergeFooter, elements.pdf.outputHeading);
+            }
         });
         elements.pdf.returnToSelection?.addEventListener('click', (event) => {
             event.preventDefault();
@@ -1717,15 +1881,17 @@ export function createPdfTabController({
         elements.pdf.imageWidthChips?.forEach((chip) => {
             chip.addEventListener('click', () => setImageExportWidth(chip.dataset.pdfImageWidth));
         });
-        elements.pdf.imageWidthApply?.addEventListener('click', () => {
-            setImageExportWidth(elements.pdf.imageWidthInput?.value);
-        });
-        elements.pdf.imageWidthInput?.addEventListener('keydown', (event) => {
-            if (event.key === 'Enter') {
-                event.preventDefault();
-                setImageExportWidth(event.target.value);
-            }
-        });
+        const width = elements.pdf.imageWidthInput;
+        if (width) {
+            width.value = String(state.pdf.imageExport.targetWidth);
+            width.addEventListener('input', () => {
+                if (width.validity.valid) state.pdf.imageExport.targetWidth = width.valueAsNumber;
+                updateImageWidthUi();
+            });
+            width.addEventListener('keydown', event => {
+                if (event.key === 'Escape') setImageExportWidth(state.pdf.imageExport.targetWidth);
+            });
+        }
         elements.pdf.imageFormatCards?.forEach((card) => {
             card.addEventListener('click', () => setImageExportFormat(card.dataset.pdfImageFormat));
         });
@@ -1821,6 +1987,8 @@ export function createPdfTabController({
         addPdfFiles,
         workProvider,
         dispose() {
+            disposed = true;
+            wideLayout.removeEventListener('change', syncStepUi);
             imageToPdfController.dispose();
             ocrController.dispose();
             compressionController.dispose();
@@ -1832,42 +2000,26 @@ function applyFinishingToDocument({
     document,
     entries,
     finish,
-    focusedPage,
     fonts,
     signatureAsset,
     degrees,
     rgb
 }) {
     const pages = document.getPages();
-    const currentOutputIndex = entries.findIndex((entry) => (
-        entry.fileId === focusedPage?.fileId
-        && entry.sourceIndex === focusedPage?.pageIndex
-    ));
+
 
     if (finish.signature.enabled && finish.signature.text && signatureAsset) {
-        const targetIndices = getScopeIndices(
-            finish.signature.applyTo,
-            pages.length,
-            currentOutputIndex
-        );
-        targetIndices.forEach((outputIndex) => {
+        entries.filter(entry => scopeIncludesEntry(finish.signature, entry, entries)).forEach(({ outputIndex }) => {
             const page = pages[outputIndex];
-            const maxWidth = Math.max(40, page.getWidth() - 72);
-            const preferredHeight = finish.signature.size * 1.45;
-            const preferredWidth = preferredHeight * signatureAsset.aspectRatio;
-            const scale = Math.min(1, maxWidth / Math.max(preferredWidth, 1));
-            const width = preferredWidth * scale;
-            const height = preferredHeight * scale;
-            const point = resolveImagePosition({
-                position: finish.signature.position,
-                page,
-                imageWidth: width,
-                imageHeight: height,
-                margin: 38
-            });
+            const sheet = visiblePaper(page, degrees);
+            const height = Math.min(
+                finish.signature.size * 1.45,
+                sheet.width * 0.84 / signatureAsset.aspectRatio,
+                sheet.height * 0.32
+            );
+            const width = height * signatureAsset.aspectRatio;
             page.drawImage(signatureAsset.image, {
-                x: point.x,
-                y: point.y,
+                ...sheet.place(finish.signature.position, width, height),
                 width,
                 height
             });
@@ -1875,39 +2027,19 @@ function applyFinishingToDocument({
     }
 
     if (finish.stamp.enabled && finish.stamp.text) {
-        const targetIndices = getScopeIndices(
-            finish.stamp.applyTo,
-            pages.length,
-            currentOutputIndex
-        );
-        targetIndices.forEach((outputIndex) => {
+        entries.filter(entry => scopeIncludesEntry(finish.stamp, entry, entries)).forEach(({ outputIndex }) => {
             const page = pages[outputIndex];
-            const isCenter = finish.stamp.position === 'center';
-            const maxWidth = isCenter
-                ? page.getWidth() * 0.72
-                : Math.max(60, page.getWidth() * 0.38);
-            const size = fitTextSize(
-                fonts.bold,
-                finish.stamp.text,
-                finish.stamp.size,
-                maxWidth
-            );
+            const sheet = visiblePaper(page, degrees);
+            const center = finish.stamp.position === 'center';
+            const maxWidth = center ? Math.min(sheet.width * 0.72, sheet.height * 1.25) : sheet.width * 0.38;
+            const size = fitTextSize(fonts.bold, finish.stamp.text, finish.stamp.size, sheet.height, maxWidth);
             const width = fonts.bold.widthOfTextAtSize(finish.stamp.text, size);
-            const point = resolveTextPosition({
-                position: finish.stamp.position,
-                page,
-                textWidth: width,
-                fontSize: size,
-                margin: 36
-            });
             page.drawText(finish.stamp.text, {
-                x: point.x,
-                y: point.y,
+                ...sheet.place(finish.stamp.position, width, size),
                 size,
                 font: fonts.bold,
                 color: rgb(0.76, 0.22, 0.18),
-                opacity: finish.stamp.opacity / 100,
-                rotate: degrees(isCenter ? 34 : -7)
+                opacity: finish.stamp.opacity / 100
             });
         });
     }
@@ -1921,18 +2053,11 @@ function applyFinishingToDocument({
                 pageNumber,
                 finalNumber
             );
-            const size = finish.pageNumbers.size;
+            const sheet = visiblePaper(page, degrees);
+            const size = fitTextSize(fonts.regular, text, finish.pageNumbers.size, sheet.height, sheet.width * 0.84);
             const width = fonts.regular.widthOfTextAtSize(text, size);
-            const point = resolveTextPosition({
-                position: finish.pageNumbers.position,
-                page,
-                textWidth: width,
-                fontSize: size,
-                margin: 28
-            });
             page.drawText(text, {
-                x: point.x,
-                y: point.y,
+                ...sheet.place(finish.pageNumbers.position, width, size),
                 size,
                 font: fonts.regular,
                 color: rgb(0.32, 0.34, 0.39),
@@ -1968,54 +2093,49 @@ async function createSignatureAsset(pdfDocument, text, size) {
     };
 }
 
-function getScopeIndices(scope, pageCount, currentIndex) {
-    if (!pageCount) return [];
-    if (scope === 'all') return Array.from({ length: pageCount }, (_, index) => index);
-    if (scope === 'last') return [pageCount - 1];
-    return [currentIndex >= 0 ? currentIndex : pageCount - 1];
-}
-
-function resolveImagePosition({
-    position,
-    page,
-    imageWidth,
-    imageHeight,
-    margin
-}) {
-    const width = page.getWidth();
-    const centerX = Math.max(margin, (width - imageWidth) / 2);
-    const rightX = Math.max(margin, width - margin - imageWidth);
-    const bottomY = Math.max(18, margin - imageHeight * 0.18);
-
-    if (position === 'bottom-center') return { x: centerX, y: bottomY };
-    if (position === 'bottom-right') return { x: rightX, y: bottomY };
-    return { x: margin, y: bottomY };
-}
-
-function resolveTextPosition({
-    position,
-    page,
-    textWidth,
-    fontSize,
-    margin
-}) {
-    const width = page.getWidth();
-    const height = page.getHeight();
-    const centerX = Math.max(margin, (width - textWidth) / 2);
-    const rightX = Math.max(margin, width - margin - textWidth);
-    const bottomY = Math.max(18, margin - fontSize * 0.15);
-    const topY = Math.max(bottomY, height - margin - fontSize);
-
-    if (position === 'bottom-center') return { x: centerX, y: bottomY };
-    if (position === 'bottom-right') return { x: rightX, y: bottomY };
-    if (position === 'top-right') return { x: rightX, y: topY };
-    if (position === 'center') {
-        return {
-            x: Math.max(margin, (width - textWidth) / 2),
-            y: Math.max(margin, (height - fontSize) / 2)
-        };
+// Users position marks on the rotated, visible sheet. PDF operators instead
+// start at the unrotated media origin, which may be outside the crop box.
+function visiblePaper(page, degrees) {
+    const media = page.getMediaBox();
+    const crop = page.getCropBox();
+    let left = Math.max(media.x, crop.x);
+    let bottom = Math.max(media.y, crop.y);
+    let right = Math.min(media.x + media.width, crop.x + crop.width);
+    let top = Math.min(media.y + media.height, crop.y + crop.height);
+    if (right <= left || top <= bottom) {
+        left = media.x;
+        bottom = media.y;
+        right = left + media.width;
+        top = bottom + media.height;
     }
-    return { x: margin, y: bottomY };
+    const rotation = normalizeRotation(page.getRotation().angle);
+    const swap = rotation === 90 || rotation === 270;
+    const width = swap ? top - bottom : right - left;
+    const height = swap ? right - left : top - bottom;
+
+    function place(position, w, h) {
+        let x = width * 0.08;
+        let y = height * 0.07;
+        if (position.endsWith('right')) x = width * 0.92 - w;
+        if (position.startsWith('top')) y = height * 0.93 - h;
+        if (position === 'bottom-center') {
+            x = (width - w) / 2;
+            y = height * 0.05;
+        }
+        const tilt = position === 'center' ? 28 : 0;
+        if (tilt) {
+            // Rotate around the center of the watermark, not its baseline origin.
+            const radians = tilt * Math.PI / 180;
+            x = (width - w * Math.cos(radians) + h * Math.sin(radians)) / 2;
+            y = (height - w * Math.sin(radians) - h * Math.cos(radians)) / 2;
+        }
+        const rotate = degrees(rotation + tilt);
+        if (rotation === 90) return { x: right - y, y: bottom + x, rotate };
+        if (rotation === 180) return { x: right - x, y: top - y, rotate };
+        if (rotation === 270) return { x: left + y, y: top - x, rotate };
+        return { x: left + x, y: bottom + y, rotate };
+    }
+    return { width, height, place };
 }
 
 function dataUrlToBytes(dataUrl) {
@@ -2028,22 +2148,18 @@ function dataUrlToBytes(dataUrl) {
     return bytes;
 }
 
-function fitTextSize(font, text, preferredSize, maxWidth) {
-    let size = preferredSize;
-    while (size > 7 && font.widthOfTextAtSize(text, size) > maxWidth) {
-        size -= 1;
-    }
-    return size;
+function fitTextSize(font, text, size, height, maxWidth) {
+    return Math.min(size, height * 0.16, maxWidth / font.widthOfTextAtSize(text, 1));
 }
 
-function scopeIncludesEntry(scope, entry, entries) {
-    if (scope === 'all') return true;
-    if (scope === 'last') return entry.outputIndex === entries.length - 1;
-    const focused = entries.find((candidate) => (
-        candidate.fileId === entry.fileId
-        && candidate.sourceIndex === entry.sourceIndex
-    ));
-    return Boolean(focused && focused.outputIndex === entry.outputIndex);
+function isMarkTarget(mark, entry) {
+    return mark.target?.fileId === entry.fileId && mark.target.pageIndex === entry.sourceIndex;
+}
+
+function scopeIncludesEntry(mark, entry, entries) {
+    if (mark.applyTo === 'all') return true;
+    if (mark.applyTo === 'last') return entry.outputIndex === entries.length - 1;
+    return isMarkTarget(mark, entry);
 }
 
 function formatPageNumber(format, current, finalNumber) {
@@ -2052,16 +2168,11 @@ function formatPageNumber(format, current, finalNumber) {
     return `Page ${current} of ${finalNumber}`;
 }
 
-function formatLabel(format) {
-    if (format === 'number') return '1';
-    if (format === 'number-total') return '1 / total';
-    return 'Page 1 of total';
-}
-
-function scopeLabel(scope) {
-    if (scope === 'all') return 'every page';
-    if (scope === 'last') return 'last page';
-    return 'current page';
+function scopeLabel(mark, entries) {
+    if (mark.applyTo === 'all') return 'every page';
+    if (mark.applyTo === 'last') return 'last page';
+    const target = entries.find(entry => isMarkTarget(mark, entry));
+    return target ? `page ${target.outputIndex + 1}` : 'page removed';
 }
 
 function positionLabel(position) {

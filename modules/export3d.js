@@ -1,28 +1,30 @@
+import { createZipFile, downloadFileSet } from './shared/zip.js?v=r-98cf678db3f60f95';
+export { createZipFile };
 import {
     buildObjGeometryBundle,
     buildObjModelPlan,
     sanitizeGeometryForPrint
-} from './obj-model-plan.js?v=r-14bc2f09ca369715';
-import { fitObjScalePlanToGeometryBounds } from './obj-scale.js?v=r-14bc2f09ca369715';
+} from './obj-model-plan.js?v=r-98cf678db3f60f95';
+import { fitObjScalePlanToGeometryBounds } from './obj-scale.js?v=r-98cf678db3f60f95';
 import {
     buildBambuProjectFiles,
     buildBambuProjectFilesAsync
-} from './bambu-project.js?v=r-14bc2f09ca369715';
-import { BAMBU_PROJECT_NOZZLE_DIAMETER } from './config.js?v=r-14bc2f09ca369715';
-import { canvasToBlobAsync, dataUrlToBlob } from './raster-utils.js?v=r-14bc2f09ca369715';
-import { layerHasPaths } from './shared/trace-utils.js?v=r-14bc2f09ca369715';
-import { svgToPng } from './shared/svg-renderer.js?v=r-14bc2f09ca369715';
-import { getCanonicalBedCenter } from './shared/canonical-3d.js?v=r-14bc2f09ca369715';
+} from './bambu-project.js?v=r-98cf678db3f60f95';
+import { BAMBU_PROJECT_NOZZLE_DIAMETER } from './config.js?v=r-98cf678db3f60f95';
+import { canvasToBlobAsync, dataUrlToBlob } from './raster-utils.js?v=r-98cf678db3f60f95';
+import { layerHasPaths } from './shared/trace-utils.js?v=r-98cf678db3f60f95';
+import { svgToPng } from './shared/svg-renderer.js?v=r-98cf678db3f60f95';
+import { getCanonicalBedCenter } from './shared/canonical-3d.js?v=r-98cf678db3f60f95';
 import {
     getGeometryBundleBounds,
     validateGeometryBundleForPrint
-} from './shared/print-validation.js?v=r-14bc2f09ca369715';
+} from './shared/print-validation.js?v=r-98cf678db3f60f95';
 import {
     createObjGeometrySnapshot,
     objGeometrySnapshotsMatch
-} from './shared/obj-geometry-snapshot.js?v=r-14bc2f09ca369715';
-import { waitForBrowserPaint, yieldToBrowser } from './shared/bambu-send-progress.js?v=r-14bc2f09ca369715';
-import { createBambuSendWorkflow } from './bambu-send-workflow.js?v=r-14bc2f09ca369715';
+} from './shared/obj-geometry-snapshot.js?v=r-98cf678db3f60f95';
+import { waitForBrowserPaint, yieldToBrowser } from './shared/bambu-send-progress.js?v=r-98cf678db3f60f95';
+import { createBambuSendWorkflow } from './bambu-send-workflow.js?v=r-98cf678db3f60f95';
 
 const THREE_MF_BLOB_TYPE = 'model/3mf';
 
@@ -409,216 +411,6 @@ function rgbToHex(r, g, b) {
     }).join('').toUpperCase();
 }
 
-async function normalizeZipContent(content, encoder) {
-    if (content instanceof Blob) {
-        return new Uint8Array(await content.arrayBuffer());
-    }
-
-    if (content instanceof Uint8Array) {
-        return content;
-    }
-
-    if (content instanceof ArrayBuffer) {
-        return new Uint8Array(content);
-    }
-
-    if (ArrayBuffer.isView(content)) {
-        return new Uint8Array(content.buffer, content.byteOffset, content.byteLength);
-    }
-
-    if (typeof content === 'string') {
-        return encoder.encode(content);
-    }
-
-    return encoder.encode(String(content ?? ''));
-}
-
-// Simple ZIP file creator using JSZip if available, otherwise manual implementation
-export async function createZipFile(files, {
-    mimeType = 'application/zip',
-    onProgress,
-    yieldControl
-} = {}) {
-    const blobType = typeof mimeType === 'string' && mimeType.trim()
-        ? mimeType.trim()
-        : 'application/zip';
-    // Try to use JSZip if available
-    if (window.JSZip) {
-        const zip = new window.JSZip();
-        for (const [path, content] of Object.entries(files)) {
-            zip.file(path, content);
-        }
-        const zipData = await zip.generateAsync(
-            { type: 'uint8array', compression: 'DEFLATE' },
-            ({ percent }) => onProgress?.(Math.max(0, Math.min(1, percent / 100)))
-        );
-        onProgress?.(1);
-        return new Blob([zipData], { type: blobType });
-    }
-
-    // Fallback: create uncompressed ZIP manually
-    const encoder = new TextEncoder();
-    const fileEntries = [];
-    let offset = 0;
-
-    // Prepare file entries
-    const sourceEntries = Object.entries(files);
-    for (let entryIndex = 0; entryIndex < sourceEntries.length; entryIndex += 1) {
-        const [path, content] = sourceEntries[entryIndex];
-        const data = await normalizeZipContent(content, encoder);
-        const pathBytes = encoder.encode(path);
-
-        fileEntries.push({
-            path,
-            pathBytes,
-            data,
-            offset,
-            crc32: crc32(data)
-        });
-
-        // Local file header (30 bytes) + path + data
-        offset += 30 + pathBytes.length + data.length;
-        onProgress?.(((entryIndex + 1) / Math.max(1, sourceEntries.length)) * 0.45);
-        if (yieldControl) await yieldControl();
-    }
-
-    const centralDirOffset = offset;
-    let centralDirSize = 0;
-
-    // Calculate central directory size
-    fileEntries.forEach(entry => {
-        centralDirSize += 46 + entry.pathBytes.length;
-    });
-
-    // Total size
-    const totalSize = offset + centralDirSize + 22;
-    const buffer = new ArrayBuffer(totalSize);
-    const view = new DataView(buffer);
-    const uint8 = new Uint8Array(buffer);
-
-    let pos = 0;
-
-    // Write local file headers and data
-    for (let entryIndex = 0; entryIndex < fileEntries.length; entryIndex += 1) {
-        const entry = fileEntries[entryIndex];
-        // Local file header signature
-        view.setUint32(pos, 0x04034b50, true); pos += 4;
-        // Version needed
-        view.setUint16(pos, 20, true); pos += 2;
-        // General purpose bit flag
-        view.setUint16(pos, 0, true); pos += 2;
-        // Compression method (0 = stored)
-        view.setUint16(pos, 0, true); pos += 2;
-        // File mod time
-        view.setUint16(pos, 0, true); pos += 2;
-        // File mod date
-        view.setUint16(pos, 0, true); pos += 2;
-        // CRC-32
-        view.setUint32(pos, entry.crc32, true); pos += 4;
-        // Compressed size
-        view.setUint32(pos, entry.data.length, true); pos += 4;
-        // Uncompressed size
-        view.setUint32(pos, entry.data.length, true); pos += 4;
-        // Filename length
-        view.setUint16(pos, entry.pathBytes.length, true); pos += 2;
-        // Extra field length
-        view.setUint16(pos, 0, true); pos += 2;
-        // Filename
-        uint8.set(entry.pathBytes, pos); pos += entry.pathBytes.length;
-        // File data
-        uint8.set(entry.data, pos); pos += entry.data.length;
-        onProgress?.(0.45 + (((entryIndex + 1) / Math.max(1, fileEntries.length)) * 0.35));
-        if (yieldControl) await yieldControl();
-    }
-
-    // Write central directory
-    for (let entryIndex = 0; entryIndex < fileEntries.length; entryIndex += 1) {
-        const entry = fileEntries[entryIndex];
-        // Central file header signature
-        view.setUint32(pos, 0x02014b50, true); pos += 4;
-        // Version made by
-        view.setUint16(pos, 20, true); pos += 2;
-        // Version needed
-        view.setUint16(pos, 20, true); pos += 2;
-        // General purpose bit flag
-        view.setUint16(pos, 0, true); pos += 2;
-        // Compression method
-        view.setUint16(pos, 0, true); pos += 2;
-        // File mod time
-        view.setUint16(pos, 0, true); pos += 2;
-        // File mod date
-        view.setUint16(pos, 0, true); pos += 2;
-        // CRC-32
-        view.setUint32(pos, entry.crc32, true); pos += 4;
-        // Compressed size
-        view.setUint32(pos, entry.data.length, true); pos += 4;
-        // Uncompressed size
-        view.setUint32(pos, entry.data.length, true); pos += 4;
-        // Filename length
-        view.setUint16(pos, entry.pathBytes.length, true); pos += 2;
-        // Extra field length
-        view.setUint16(pos, 0, true); pos += 2;
-        // Comment length
-        view.setUint16(pos, 0, true); pos += 2;
-        // Disk number start
-        view.setUint16(pos, 0, true); pos += 2;
-        // Internal file attributes
-        view.setUint16(pos, 0, true); pos += 2;
-        // External file attributes
-        view.setUint32(pos, 0, true); pos += 4;
-        // Relative offset of local header
-        view.setUint32(pos, entry.offset, true); pos += 4;
-        // Filename
-        uint8.set(entry.pathBytes, pos); pos += entry.pathBytes.length;
-        onProgress?.(0.8 + (((entryIndex + 1) / Math.max(1, fileEntries.length)) * 0.18));
-        if (yieldControl) await yieldControl();
-    }
-
-    // End of central directory
-    view.setUint32(pos, 0x06054b50, true); pos += 4;
-    // Disk number
-    view.setUint16(pos, 0, true); pos += 2;
-    // Disk number with central dir
-    view.setUint16(pos, 0, true); pos += 2;
-    // Number of entries on this disk
-    view.setUint16(pos, fileEntries.length, true); pos += 2;
-    // Total number of entries
-    view.setUint16(pos, fileEntries.length, true); pos += 2;
-    // Central directory size
-    view.setUint32(pos, centralDirSize, true); pos += 4;
-    // Central directory offset
-    view.setUint32(pos, centralDirOffset, true); pos += 4;
-    // Comment length
-    view.setUint16(pos, 0, true);
-
-    onProgress?.(1);
-    return new Blob([buffer], { type: blobType });
-}
-
-// CRC32 calculation
-function crc32(data) {
-    let crc = 0xFFFFFFFF;
-    const table = getCRC32Table();
-    for (let i = 0; i < data.length; i++) {
-        crc = (crc >>> 8) ^ table[(crc ^ data[i]) & 0xFF];
-    }
-    return (crc ^ 0xFFFFFFFF) >>> 0;
-}
-
-let crc32Table = null;
-function getCRC32Table() {
-    if (crc32Table) return crc32Table;
-    crc32Table = new Uint32Array(256);
-    for (let i = 0; i < 256; i++) {
-        let c = i;
-        for (let j = 0; j < 8; j++) {
-            c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
-        }
-        crc32Table[i] = c;
-    }
-    return crc32Table;
-}
-
 export function createObjExporter({
     state,
     modelControls,
@@ -847,14 +639,6 @@ export function createObjExporter({
             !objGeometrySnapshotsMatch(preview?.exportGeometrySnapshot, currentSnapshot)
             || !preview?.lastGeometryBundle?.layers?.size
         ) {
-            // This path reuses the preview mesh, so a browser that cannot create a
-            // WebGL context never produces one. Say that plainly instead of asking
-            // the user to wait for a preview that will never finish.
-            if (preview?.webglUnavailable) {
-                const webglError = new Error('3D transfer requires WebGL, which this browser does not provide. Enable hardware acceleration or use a different browser, then try again.');
-                webglError.code = 'WEBGL_UNAVAILABLE';
-                throw webglError;
-            }
             const error = new Error('The 3D preview is not ready for this model. Wait for it to finish, then send again.');
             error.code = 'PREVIEW_NOT_READY';
             throw error;
@@ -1013,7 +797,9 @@ export function createObjExporter({
         disposeGeometry: (geometryBundle) => geometryBundle.layers.forEach(disposeLayerGeometryData)
     });
 
+    let exportingLayers = false;
     async function exportAsOBJ() {
+        if (exportingLayers) return;
         if (!state.tracedata) {
             if (statusText) statusText.textContent = 'Generate preview before exporting OBJ.';
             return;
@@ -1030,11 +816,13 @@ export function createObjExporter({
         const thicknessValue = model.objThicknessSlider ? parseFloat(model.objThicknessSlider.value) : 4;
         const defaultThickness = Number.isFinite(thicknessValue) ? thicknessValue : 4;
 
+        let result;
+        exportingLayers = true;
         try {
             showLoader(true);
             if (statusText) statusText.textContent = 'Exporting OBJ...';
 
-            const result = buildExportGeometry(defaultThickness);
+            result = buildExportGeometry(defaultThickness);
             if (!result || result.layers.size === 0) {
                 throw new Error('No geometry generated');
             }
@@ -1062,24 +850,28 @@ export function createObjExporter({
             let obj = exporter.parse(group);
 
             const baseName = `${getImageBaseName()}_${Math.round(result.plan.maxHeight || defaultThickness)}mm`;
-            const mtl = buildMtl(materials, baseName);
+            const fileStem = baseName.replace(/[\s#]+/g, '_');
+            const mtl = buildMtl(materials, fileStem);
+            const files = {};
 
             if (mtl) {
-                obj = `mtllib ${baseName}.mtl\n` + obj;
-                downloadBlob(new Blob([mtl], { type: 'text/plain' }), `${baseName}.mtl`);
+                obj = `mtllib ${fileStem}.mtl\n` + obj;
+                files[`${fileStem}.mtl`] = new Blob([mtl], { type: 'text/plain' });
             }
 
-            downloadBlob(new Blob([obj], { type: 'text/plain' }), `${baseName}.obj`);
+            files[`${fileStem}.obj`] = new Blob([obj], { type: 'text/plain' });
+            await downloadFileSet(files, `${baseName}_OBJ.zip`, downloadBlob);
             if (statusText) {
-                statusText.textContent = appendPrintValidationWarnings('OBJ export complete.', result.validation);
+                statusText.textContent = appendPrintValidationWarnings(mtl
+                    ? 'Open the ZIP and keep the OBJ and MTL files together to see the colors.'
+                    : 'OBJ export complete.', result.validation);
             }
-
-            // Cleanup
-            result.layers.forEach(disposeLayerGeometryData);
         } catch (error) {
             console.error('OBJ export failed:', error);
             if (statusText) statusText.textContent = error.message || 'Failed to export OBJ.';
         } finally {
+            result?.layers?.forEach(disposeLayerGeometryData);
+            exportingLayers = false;
             showLoader(false);
         }
     }
@@ -1170,6 +962,7 @@ export function createObjExporter({
     }
 
     async function exportAsSTL() {
+        if (exportingLayers) return;
         if (!state.tracedata) {
             if (statusText) statusText.textContent = 'Generate preview before exporting STL.';
             return;
@@ -1184,42 +977,40 @@ export function createObjExporter({
         const thicknessValue = model.objThicknessSlider ? parseFloat(model.objThicknessSlider.value) : 4;
         const defaultThickness = Number.isFinite(thicknessValue) ? thicknessValue : 4;
 
+        let result;
+        exportingLayers = true;
         try {
             showLoader(true);
             if (statusText) statusText.textContent = 'Exporting STL files...';
 
-            const result = buildExportGeometry(defaultThickness);
+            result = buildExportGeometry(defaultThickness);
             if (!result || result.layers.size === 0) {
                 throw new Error('No geometry generated');
             }
 
             const baseName = `${getImageBaseName()}_${Math.round(result.plan.maxHeight || defaultThickness)}mm`;
 
-            // Export each layer as separate STL
-            let exportedCount = 0;
+            const files = {};
             Array.from(result.layers.values()).forEach((layerData, layerIndex) => {
                 const stlBuffer = geometryToSTL(layerData.geometry);
-                if (stlBuffer) {
-                    const colorName = rgbToHex(layerData.color.r, layerData.color.g, layerData.color.b);
-                    const fileName = `${baseName}_L${layerIndex}_${colorName}.stl`;
-                    downloadBlob(new Blob([stlBuffer], { type: 'application/sla' }), fileName);
-                    exportedCount++;
-                }
+                if (!stlBuffer) throw new Error('One layer could not be saved. Check the preview and try again.');
+                const colorName = rgbToHex(layerData.color.r, layerData.color.g, layerData.color.b);
+                files[`${baseName}_L${layerIndex}_${colorName}.stl`] = new Blob([stlBuffer], { type: 'application/sla' });
             });
 
+            await downloadFileSet(files, `${baseName}_STL.zip`, downloadBlob);
             if (statusText) {
                 statusText.textContent = appendPrintValidationWarnings(
-                    `Exported ${exportedCount} STL files.`,
+                    result.layers.size === 1 ? 'Saved one STL file.' : `Saved ${result.layers.size} STL files in one ZIP.`,
                     result.validation
                 );
             }
-
-            // Cleanup
-            result.layers.forEach(disposeLayerGeometryData);
         } catch (error) {
             console.error('STL export failed:', error);
             if (statusText) statusText.textContent = error.message || 'Failed to export STL.';
         } finally {
+            result?.layers?.forEach(disposeLayerGeometryData);
+            exportingLayers = false;
             showLoader(false);
         }
     }

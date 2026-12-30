@@ -1,5 +1,5 @@
-import { compressPdf } from './pdf-compression.js?v=r-14bc2f09ca369715';
-import { sanitizePdfFilename } from './pdf-utils.js?v=r-14bc2f09ca369715';
+import { compressPdf } from './pdf-compression.js?v=r-98cf678db3f60f95';
+import { sanitizePdfFilename } from './pdf-utils.js?v=r-98cf678db3f60f95';
 
 const MODES = new Set(['optimize', 'simplify', 'rasterize']);
 const PRESETS = new Set(['high', 'balanced', 'small']);
@@ -58,9 +58,10 @@ export function createPdfCompressionController({ state, elements, downloadBlob, 
 
     function setFiles(fileList) {
         if (disposed) return;
+        const files = Array.from(fileList || []);
+        if (!files.length) return;
         invalidate();
         model.file = null;
-        const files = Array.from(fileList || []);
         const file = files[0];
         if (files.length !== 1 || !(file?.type === 'application/pdf' || /\.pdf$/i.test(file?.name || ''))) {
             model.status = 'error';

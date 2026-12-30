@@ -631,7 +631,7 @@ export const SOURCE_ONLY_STATUS = 'Preview only — press Update 3D';
  *
  * @returns {{ setHtmlStatus, triggerHtmlRender, triggerSourceOnlyRender, scheduleHtmlRender, onHtmlRendered, setHtmlMode }}
  */
-export function createHtmlEditor({ ls, le, elements, syncWorkspaceView, generatePreviewClick, onModeChanged }) {
+export function createHtmlEditor({ ls, le, elements, syncWorkspaceView, generatePreviewClick, onModeChanged, onDesignChanged, isActive }) {
 
     function setHtmlStatus(text, isError = false) {
         if (!le.htmlStatus) return;
@@ -643,23 +643,26 @@ export function createHtmlEditor({ ls, le, elements, syncWorkspaceView, generate
     // cheap activation preview and a real trace render can be in flight at the
     // same time, so the stale one must never land on top of the fresh one.
     let renderSequence = 0;
+    let pendingEdit = false;
 
     async function triggerHtmlRender() {
         stopCountdownVisual();
         clearTimeout(ls.htmlRenderTimer);
+        const seq = ++renderSequence;
+        pendingEdit = false;
+        onDesignChanged();
         const html = le.htmlInput ? le.htmlInput.value.trim() : '';
         if (!html) {
-            setHtmlStatus('');
+            setHtmlStatus('Add text or a design first.');
             return;
         }
-        const seq = ++renderSequence;
         setHtmlStatus('Rendering…');
         try {
             const font = le.htmlFontSelect ? le.htmlFontSelect.value : '';
             const widthPx = le.htmlWidthSlider ? parseInt(le.htmlWidthSlider.value, 10) : 0;
             const dataUrl = await renderHtmlToDataUrl(html, font, widthPx);
             if (seq !== renderSequence) return;
-            await onHtmlRendered(dataUrl);
+            await onHtmlRendered(dataUrl, seq);
             if (seq !== renderSequence) return;
             setHtmlStatus('Ready');
         } catch (err) {
@@ -684,7 +687,7 @@ export function createHtmlEditor({ ls, le, elements, syncWorkspaceView, generate
             // An import can drop HTML mode while this render is in flight; the
             // preview must not resurrect it on top of the imported bitmap.
             if (seq !== renderSequence || !ls.htmlModeActive) return;
-            await applyRenderedSource(dataUrl);
+            await applyRenderedSource(dataUrl, seq);
             if (seq !== renderSequence) return;
             setHtmlStatus(SOURCE_ONLY_STATUS);
         } catch (err) {
@@ -723,24 +726,26 @@ export function createHtmlEditor({ ls, le, elements, syncWorkspaceView, generate
 
     function scheduleHtmlRender() {
         clearTimeout(ls.htmlRenderTimer);
+        ++renderSequence;
+        pendingEdit = true;
+        onDesignChanged();
+        setHtmlStatus('Updating your design…');
         startCountdownVisual();
         ls.htmlRenderTimer = setTimeout(() => {
             stopCountdownVisual();
-            triggerHtmlRender();
+            if (ls.htmlModeActive && isActive()) triggerHtmlRender();
         }, RENDER_DELAY);
     }
 
     // Everything the rendered markup owns except the trace: source image, mirror,
     // resolution readout, and the enabled Update-3D control.
-    async function applyRenderedSource(dataUrl) {
-        if (!le.htmlSourceImg) return;
-
-        await new Promise((resolve, reject) => {
-            le.htmlSourceImg.onload = resolve;
-            le.htmlSourceImg.onerror = reject;
-            le.htmlSourceImg.src = dataUrl;
-        });
-        ls.htmlModeActive = true;
+    async function applyRenderedSource(dataUrl, seq) {
+        if (!le.htmlSourceImg || !ls.htmlModeActive || seq !== renderSequence) return;
+        // Each decode owns its promise. Replacing an onload listener while an
+        // earlier render is in flight used to strand the first promise.
+        le.htmlSourceImg.src = dataUrl;
+        await le.htmlSourceImg.decode();
+        if (seq !== renderSequence || !ls.htmlModeActive) return;
         if (le.svgSourceMirror) {
             le.svgSourceMirror.src = dataUrl;
             le.svgSourceMirror.style.display = '';
@@ -757,9 +762,14 @@ export function createHtmlEditor({ ls, le, elements, syncWorkspaceView, generate
         if (typeof onModeChanged === 'function') onModeChanged(true);
     }
 
-    async function onHtmlRendered(dataUrl) {
+    async function onHtmlRendered(dataUrl, seq = renderSequence) {
         if (!le.htmlSourceImg) return;
-        await applyRenderedSource(dataUrl);
+        await applyRenderedSource(dataUrl, seq);
+        if (seq !== renderSequence || !ls.htmlModeActive) return;
+        if (!isActive()) {
+            pendingEdit = true;
+            return;
+        }
         await generatePreviewClick();
 
         // Keep the builder in place while automatic rendering finishes. The 3D
@@ -787,6 +797,14 @@ export function createHtmlEditor({ ls, le, elements, syncWorkspaceView, generate
     }
 
     function setHtmlMode(active) {
+        if (ls.htmlModeActive !== active) {
+            ++renderSequence;
+            clearTimeout(ls.htmlRenderTimer);
+            stopCountdownVisual();
+            pendingEdit = false;
+            onDesignChanged();
+            setHtmlStatus('');
+        }
         ls.htmlModeActive = active;
         if (!active) {
             ls.sourceRenderScale = ls.workingImageScale || 1;
@@ -861,6 +879,7 @@ export function createHtmlEditor({ ls, le, elements, syncWorkspaceView, generate
     }
 
     return {
+        hasPendingEdit: () => pendingEdit,
         setHtmlStatus,
         triggerHtmlRender,
         triggerSourceOnlyRender,

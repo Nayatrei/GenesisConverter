@@ -75,7 +75,7 @@
                                     <div class="logo-builder-heading">
                                         <div>
                                             <span class="maker-card-eyebrow">10 print-ready starters</span>
-                                            <h4 id="logo-simple-builder-title">Pick a preset, then change the numbers</h4>
+                                            <h4 id="logo-simple-builder-title">Choose a design, then type your own words</h4>
                                         </div>
                                         <button id="logo-builder-reset" class="logo-builder-reset" type="button">Reset preset</button>
                                     </div>
@@ -85,7 +85,7 @@
                                             <strong id="logo-builder-active-name">Capsule Wordmark</strong>
                                             <span id="logo-builder-active-use">Brand and product name</span>
                                         </div>
-                                        <span class="logo-builder-auto-note">No code required · auto-updates</span>
+                                        <span class="logo-builder-auto-note">Type a name. Pause to build it in 3D.</span>
                                     </div>
                                     <div class="logo-builder-grid">
                                         <label class="logo-builder-field logo-builder-field-wide">
@@ -256,7 +256,11 @@
                                 </div>
                                 <div class="preview-container preview-container-flexible bg-grid rounded-md overflow-hidden relative obj-preview-stage">
                                     <canvas id="logo-obj-preview-canvas" class="obj-preview-canvas" tabindex="-1" aria-label="Logo 3D model preview"></canvas>
-                                    <div id="logo-obj-preview-placeholder" class="preview-placeholder">Create or import a logo to build the 3D model.</div>
+                                    <div id="logo-obj-preview-placeholder" class="preview-placeholder">
+                                        <img id="logo-first-design" alt="" hidden>
+                                        <span>Change the name or choose Update 3D to try this design.</span>
+                                        <button type="button" id="logo-edit-name" class="btn-secondary">Change name</button>
+                                    </div>
                                 </div>
                                 <div class="folio-3d-navigation" data-obj-navigation role="group" aria-label="3D camera controls" hidden>
                                     <div class="folio-3d-buttons folio-3d-zoom" role="group" aria-label="Zoom">
@@ -275,7 +279,7 @@
                                 <div class="model-preflight" aria-live="polite">
                                     <div class="model-preflight-head">
                                         <span class="model-preflight-label">AMS print check</span>
-                                        <span id="logo-preflight-status" class="model-preflight-status is-waiting">Waiting for source</span>
+                                        <span id="logo-preflight-status" class="model-preflight-status is-waiting">2D design</span>
                                     </div>
                                     <div class="model-preflight-grid">
                                         <div class="model-preflight-metric">
@@ -283,7 +287,7 @@
                                             <strong id="logo-model-size-readout">—</strong>
                                         </div>
                                         <div class="model-preflight-metric">
-                                            <span>Geometry</span>
+                                            <span>Triangles</span>
                                             <strong id="logo-triangle-estimate">—</strong>
                                         </div>
                                         <div class="model-preflight-metric">
@@ -291,7 +295,7 @@
                                             <strong id="logo-preflight-layers">—</strong>
                                         </div>
                                     </div>
-                                    <p id="logo-preflight-note" class="model-preflight-note">Choose a source, then update the 3D model.</p>
+                                    <p id="logo-preflight-note" class="model-preflight-note">Build a 3D model to check its size and colors.</p>
                                 </div>
                             </div>
 
@@ -417,7 +421,7 @@
                         </svg>
                         <span>Export OBJ</span>
                     </button>
-                    <div class="footer-action-meta">OBJ + MTL for other 3D tools</div>
+                    <div class="footer-action-meta">One ZIP with the model and its colors</div>
                 </div>
                 <div class="footer-action-card">
                     <button id="logo-export-stl-btn" class="export-icon-btn btn-secondary font-semibold py-3 px-4 rounded-md text-sm disabled:bg-gray-600 disabled:cursor-not-allowed" disabled>
@@ -428,7 +432,7 @@
                         </svg>
                         <span>Export STL</span>
                     </button>
-                    <div class="footer-action-meta">Per-layer STL files</div>
+                    <div class="footer-action-meta">One file per layer, zipped together</div>
                 </div>
             </div>
         </details>

@@ -31,15 +31,19 @@ The frontend is a client-side multi-tab app served by a lightweight Node transfe
 - **Logo** — HTML or PNG input → color-layered SVG → Three.js 3D preview → OBJ / 3MF / STL export. Backing-plate and per-layer thickness controls for multi-filament AMS printing.
 - **Bambu 3D** — Image tracing and color-layered models with an interactive print preview and separate Fit model and Fit bed views.
 - **Raster** — Crop, rotate, adjust, and resize an image before JPG, PNG, WebP, or TGA export.
-- **Bulk** — Configure a folder's shared transformations, compare estimated size and download a ZIP.
+- **Bulk** — Choose several images or a folder. Check individual photos, remove extras, resize or rename the set and download one ZIP.
 - **PDF** — **Reduce Size** automatically measures a Flattened · Balanced copy as soon as one PDF is opened. Original size, measured copy size, and Download copy follow in one reading order; Standard and Image-only modes are optional. Other tasks combine and arrange pages, convert between images and PDF, and read scanned text. Processing runs on the device. Flattening may remove interactive elements; the source remains unchanged, and a smaller copy is not guaranteed.
-- **Annotate** — Draw, add text and shapes, blur regions, and frame an image before export.
+- **Annotate** — Draw, add text and shapes, blur regions, and frame an image before export. Undo also restores a cleared drawing.
+
+The six recipes in `/guides/` work without an account. **Try an example** loads local files through the real editors, including all five PDF tasks. Logo starts with an editable name. The photo and PDF routes load the 3D code only when switching to a maker tool. Browsers without a WebP encoder load a local worker and the vendored WebP encoder on demand (see [vendor/webp](vendor/webp/README.md)).
 
 ## 3D export formats
 
 - **3MF** — Bambu Studio native; embeds per-layer colors via `<m:basematerials>`.
-- **OBJ + MTL** — General-purpose 3D model with materials.
+- **OBJ + MTL** — One ZIP. Unzip first and keep the model and material file together.
 - **STL** — Per-layer binary STL files for manual filament assignment. Named `{image}_{thickness}mm_L{n}_{hex}.stl`.
+
+STL and SVG layer sets download as one ZIP, or a direct file for a single layer. This avoids requiring the browser to allow several downloads per click. With flat artwork, the two 3D tools keep the original opaque colors when the fills explain at least 98% of visible pixels and fit the chosen layer count.
 
 The 3D and Logo tabs build the 3MF in the browser. When the optional transfer API is available they can prepare a private 10-minute link; on a static host they download the same 3MF locally. A second trusted click opens Bambu Studio on macOS/Windows, with clear instructions to finish the import.
 

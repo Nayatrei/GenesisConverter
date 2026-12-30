@@ -1,10 +1,10 @@
-import { createDefaultTraceControls } from './shared/trace-controls.js?v=r-14bc2f09ca369715';
+import { createDefaultTraceControls } from './shared/trace-controls.js?v=r-98cf678db3f60f95';
 import {
     DEFAULT_AMS_PRINT_STYLE,
     OBJ_DEFAULT_ROTATION,
     getAmsPrintStylePreset
-} from './config.js?v=r-14bc2f09ca369715';
-import { createDefaultMagnetPocketConfig } from './shared/magnet-pockets.js?v=r-14bc2f09ca369715';
+} from './config.js?v=r-98cf678db3f60f95';
+import { createDefaultMagnetPocketConfig } from './shared/magnet-pockets.js?v=r-98cf678db3f60f95';
 
 /**
  * Returns the initial application state object.
@@ -163,6 +163,7 @@ export function createState() {
                     text: '',
                     position: 'bottom-left',
                     applyTo: 'current',
+                    target: null,
                     size: 22
                 },
                 stamp: {
@@ -170,6 +171,7 @@ export function createState() {
                     text: 'APPROVED',
                     position: 'top-right',
                     applyTo: 'all',
+                    target: null,
                     opacity: 72,
                     size: 28
                 },

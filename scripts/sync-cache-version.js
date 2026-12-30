@@ -69,6 +69,10 @@ function stampModuleSpecifiers(source, version) {
     );
 }
 
+function stampPreloads(source, version) {
+    return source.replace(/(<link rel="modulepreload" href="[^"]+\.js\?v=)[^"]+/g, '$1' + version);
+}
+
 function normalizeTextForReleaseHash(filePath, source) {
     const extension = path.extname(filePath).toLowerCase();
     let normalized = source;
@@ -76,7 +80,7 @@ function normalizeTextForReleaseHash(filePath, source) {
         normalized = stampModuleSpecifiers(normalized, GENERATED_VERSION_PLACEHOLDER);
     }
     if (extension === '.html') {
-        normalized = normalized
+        normalized = stampPreloads(normalized, GENERATED_VERSION_PLACEHOLDER)
             .replace(/(app-bootstrap\.js)\?v=[^"']+/g, '$1?v=' + GENERATED_VERSION_PLACEHOLDER)
             .replace(/(style\.css)\?v=[^"']+/g, '$1?v=' + GENERATED_VERSION_PLACEHOLDER)
             .replace(/(annotate\.css)\?v=[^"']+/g, '$1?v=' + GENERATED_VERSION_PLACEHOLDER)
@@ -163,7 +167,7 @@ function main() {
     for (const filename of toolEntrypoints) {
         const filePath = path.join(root, filename);
         const source = fs.readFileSync(filePath, 'utf8');
-        const stamped = source
+        const stamped = stampPreloads(source, version)
             .replace(/(app-bootstrap\.js)\?v=[^"']+/g, '$1?v=' + version)
             .replace(/(style\.css)\?v=[^"']+/g, '$1?v=' + version)
             .replace(/(stage-theme\.css)\?v=[^"']+/g, '$1?v=' + version)

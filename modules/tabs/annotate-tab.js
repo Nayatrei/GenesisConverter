@@ -18,6 +18,8 @@
  *   frame   { color, strokeWidth, rounded }
  */
 
+import { canvasToBlobAsync } from '../raster-utils.js?v=r-98cf678db3f60f95';
+
 const VIEW_MAX_DIMENSION = 1400;
 
 const EXPORT_FORMATS = {
@@ -45,9 +47,9 @@ const TOOL_HINTS = {
     line: 'Drag from one point to another.',
     arrow: 'Drag to place an arrow — the head lands where you release.',
     rect: 'Drag to draw a rectangle.',
-    ellipse: 'Drag to draw an ellipse.',
-    text: 'Click the image, type, then press Enter.',
-    blur: 'Drag over anything that should be hidden.',
+    ellipse: 'Drag to draw an oval.',
+    text: 'Tap the picture, type, then press Enter.',
+    blur: 'Drag over a spot to blur it. Blur may leave private details readable.',
     frame: 'Pick a color and width, then apply the frame.'
 };
 
@@ -140,6 +142,7 @@ export function createAnnotateTabController({
     const editor = {
         tool: window.matchMedia('(pointer: coarse)').matches ? 'scroll' : 'pen',
         objects: [],
+        undoStack: [],
         redoStack: [],
         draft: null,
         pointerId: null,
@@ -168,7 +171,8 @@ export function createAnnotateTabController({
     // Sliders describe on-screen weight. Convert to source pixels so an
     // exported mark keeps the thickness it had while being drawn.
     function toSourceUnits(screenValue) {
-        return Math.max(0.5, screenValue / (editor.view.scale || 1));
+        const displayWidth = dom.canvas.getBoundingClientRect().width;
+        return Math.max(0.5, screenValue * editor.source.width / (displayWidth || editor.view.width));
     }
 
     function readStrokeWidth() {
@@ -183,18 +187,19 @@ export function createAnnotateTabController({
         };
     }
 
+    let saving = false;
     function syncEmptyState() {
         if (!isMounted) return;
         const hasImage = hasSingleImageLoaded() && isImageReady();
         dom.content?.classList.toggle('hidden', !hasImage);
         [dom.savePngBtn, dom.saveJpgBtn, dom.saveWebpBtn].forEach((button) => {
-            if (button) button.disabled = !hasImage;
+            if (button) button.disabled = !hasImage || saving;
         });
     }
 
     function syncHistoryButtons() {
         if (!isMounted) return;
-        if (dom.undoBtn) dom.undoBtn.disabled = editor.objects.length === 0;
+        if (dom.undoBtn) dom.undoBtn.disabled = editor.undoStack.length === 0;
         if (dom.redoBtn) dom.redoBtn.disabled = editor.redoStack.length === 0;
         if (dom.clearBtn) dom.clearBtn.disabled = editor.objects.length === 0;
         if (dom.objectCount) {
@@ -453,29 +458,37 @@ export function createAnnotateTabController({
 
     function pushObject(object) {
         editor.objects.push(object);
+        editor.undoStack.push({ added: object });
         editor.redoStack.length = 0;
         syncHistoryButtons();
         render();
     }
 
     function undo() {
-        if (!editor.objects.length) return;
-        editor.redoStack.push(editor.objects.pop());
+        const change = editor.undoStack.pop();
+        if (!change) return;
+        if (change.cleared) editor.objects = change.cleared.slice();
+        else editor.objects.pop();
+        editor.redoStack.push(change);
         syncHistoryButtons();
         render();
     }
 
     function redo() {
-        if (!editor.redoStack.length) return;
-        editor.objects.push(editor.redoStack.pop());
+        const change = editor.redoStack.pop();
+        if (!change) return;
+        if (change.cleared) editor.objects = [];
+        else editor.objects.push(change.added);
+        editor.undoStack.push(change);
         syncHistoryButtons();
         render();
     }
 
     function clearObjects() {
         if (!editor.objects.length) return;
-        // Reversed so repeated redo rebuilds the drawing in its original order.
-        editor.redoStack = editor.objects.slice().reverse();
+        // Clearing is one edit. Undo restores the entire picture in one step.
+        editor.undoStack.push({ cleared: editor.objects.slice() });
+        editor.redoStack.length = 0;
         editor.objects = [];
         syncHistoryButtons();
         render();
@@ -505,7 +518,19 @@ export function createAnnotateTabController({
         const { x, y, size, color } = editor.pendingText;
         hideTextInput();
         if (!value) return;
-        pushObject({ type: 'text', x, y, size, color, text: value });
+        const ctx = getContext();
+        ctx.save();
+        ctx.font = `600 ${size}px "Plus Jakarta Sans", "Inter", system-ui, sans-serif`;
+        const width = ctx.measureText(value).width;
+        ctx.restore();
+        // Keep labels inside the picture, even when placed near a corner.
+        const fit = Math.min(1, editor.source.width / (width + size * 0.2), editor.source.height / (size * 1.3));
+        const margin = size * fit * 0.1;
+        pushObject({
+            type: 'text', text: value, color, size: size * fit,
+            x: clamp(x, margin, editor.source.width - width * fit - margin),
+            y: clamp(y, margin, editor.source.height - size * fit * 1.25)
+        });
     }
 
     function openTextInput(position) {
@@ -520,18 +545,23 @@ export function createAnnotateTabController({
             color: readStrokeColor()
         };
 
+        dom.textInput.classList.remove('hidden');
+        dom.textInput.style.fontSize = `${clamp(screenSize, 16, 32)}px`;
+        dom.textInput.value = '';
+        positionTextInput();
+        dom.textInput.focus();
+    }
+
+    function positionTextInput() {
+        if (!editor.pendingText || !dom.textInput || !dom.canvasFrame) return;
+        const position = editor.pendingText;
         const canvasRect = dom.canvas.getBoundingClientRect();
         const frameRect = dom.canvasFrame.getBoundingClientRect();
         const left = (position.x / editor.source.width) * canvasRect.width + (canvasRect.left - frameRect.left);
         const top = (position.y / editor.source.height) * canvasRect.height + (canvasRect.top - frameRect.top);
 
-        dom.textInput.classList.remove('hidden');
-        dom.textInput.style.left = `${left}px`;
-        dom.textInput.style.top = `${top}px`;
-        dom.textInput.style.fontSize = `${Math.max(12, screenSize)}px`;
-        dom.textInput.style.color = editor.pendingText.color;
-        dom.textInput.value = '';
-        dom.textInput.focus();
+        dom.textInput.style.left = `${clamp(left, 0, dom.canvasFrame.clientWidth - dom.textInput.offsetWidth)}px`;
+        dom.textInput.style.top = `${clamp(top, 0, dom.canvasFrame.clientHeight - dom.textInput.offsetHeight)}px`;
     }
 
     function applyFrame() {
@@ -680,6 +710,7 @@ export function createAnnotateTabController({
     }
 
     async function exportImage(type) {
+        if (saving) return;
         const format = EXPORT_FORMATS[type];
         if (!format || !isImageReady()) {
             if (elements.statusText) elements.statusText.textContent = 'No image loaded.';
@@ -688,41 +719,46 @@ export function createAnnotateTabController({
 
         commitPendingText();
 
-        const canvas = document.createElement('canvas');
-        canvas.width = editor.source.width;
-        canvas.height = editor.source.height;
-        renderToContext(canvas.getContext('2d'), 1, { background: format.background });
-
+        const saved = editor.objects.slice();
+        const generation = editor.generation;
+        const name = getImageBaseName();
+        saving = true;
+        syncEmptyState();
         try {
-            const blob = await new Promise((resolve, reject) => {
-                canvas.toBlob(
-                    (result) => (result ? resolve(result) : reject(new Error('Canvas export failed.'))),
-                    format.mime,
-                    format.quality
-                );
-            });
+            const canvas = document.createElement('canvas');
+            canvas.width = editor.source.width;
+            canvas.height = editor.source.height;
+            const context = canvas.getContext('2d');
+            if (!context) throw new Error('This picture is too large to save here. Try a smaller picture.');
+            renderToContext(context, 1, { background: format.background });
+            const blob = await canvasToBlobAsync(canvas, format.mime, format.quality);
 
             // Browsers silently fall back to PNG for unsupported types.
             if (blob.type !== format.mime) {
                 throw new Error(`${format.label} export is not supported by this browser.`);
             }
 
-            downloadBlob(blob, `${getImageBaseName()}_annotated.${format.extension}`);
-            editor.savedObjects = editor.objects.slice();
-            if (elements.statusText) {
+            downloadBlob(blob, `${name}_annotated.${format.extension}`);
+            if (generation !== editor.generation) return;
+            editor.savedObjects = saved;
+            if (state.activeTab === 'annotate' && elements.statusText) {
                 elements.statusText.textContent = `Saved ${format.label} at ${canvas.width}×${canvas.height}.`;
             }
         } catch (error) {
             console.error('Annotate export failed:', error);
-            if (elements.statusText) {
+            if (generation === editor.generation && state.activeTab === 'annotate' && elements.statusText) {
                 elements.statusText.textContent = error.message || 'Failed to export the annotated image.';
             }
+        } finally {
+            saving = false;
+            syncEmptyState();
         }
     }
 
     function resetForNewImage() {
         editor.objects = [];
         editor.savedObjects = null;
+        editor.undoStack = [];
         editor.redoStack = [];
         editor.draft = null;
         editor.pointerId = null;
@@ -737,6 +773,7 @@ export function createAnnotateTabController({
             editor.generation = state.sourceGeneration;
             resetForNewImage();
         }
+        if (state.activeTab !== 'annotate') return;
         syncEmptyState();
         resizeCanvasToImage();
         syncHistoryButtons();
@@ -799,6 +836,7 @@ export function createAnnotateTabController({
         if (dom.textInput) {
             dom.textInput.addEventListener('keydown', (event) => {
                 event.stopPropagation();
+                if (event.isComposing) return;
                 if (event.key === 'Enter') {
                     event.preventDefault();
                     commitPendingText();
@@ -825,9 +863,9 @@ export function createAnnotateTabController({
             else undo();
         });
 
-        window.addEventListener('resize', () => {
-            if (state.activeTab === 'annotate') hideTextInput();
-        });
+        // A phone's keyboard resizes the viewport while the user is typing.
+        // Keep the draft attached to the picture instead of discarding it.
+        new ResizeObserver(positionTextInput).observe(dom.canvas);
 
         setTool(editor.tool);
         syncHistoryButtons();

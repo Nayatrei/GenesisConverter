@@ -1,4 +1,4 @@
-const fs = require('fs');
+const { exportLayerStls } = require('./helpers/archives');
 const { test, expect } = require('@playwright/test');
 const { openStudioTool } = require('./helpers/maker-studio');
 
@@ -449,7 +449,7 @@ test('oversized Logo pockets block every 3D export until the configuration fits'
     await expect(page.locator('#logo-export-stl-btn')).toBeEnabled();
 });
 
-test('magnetized Logo STL keeps the carved base closed and preserves insertion elevations', async ({ page }, testInfo) => {
+test('magnetized Logo STL keeps the carved base closed and preserves insertion elevations', async ({ page }) => {
     await waitForApp(page);
     await page.locator('.segmented-control-tab[data-tab="logo"]').click();
     // Activation only previews the default preset; the trace runs on Update 3D.
@@ -462,24 +462,8 @@ test('magnetized Logo STL keeps the carved base closed and preserves insertion e
         timeout: 30_000
     });
 
-    const downloads = [];
-    page.on('download', (download) => downloads.push(download));
-    await openStudioTool(page, 'logo', 'Export');
-    await page.locator('#logo-export-stl-btn').evaluate((button) => {
-        const details = button.closest('details');
-        if (details) details.open = true;
-    });
-    await page.locator('#logo-export-stl-btn').click();
-    await expect.poll(() => downloads.length, { timeout: 30_000 }).toBe(2);
-    await expect(page.locator('#status-text')).toContainText('Exported 2 STL files.', {
-        timeout: 30_000
-    });
-
-    const baseDownload = downloads.find((download) => download.suggestedFilename().includes('_L0_'))
-        || downloads[0];
-    const targetPath = testInfo.outputPath(baseDownload.suggestedFilename());
-    await baseDownload.saveAs(targetPath);
-    const triangles = parseBinaryStl(fs.readFileSync(targetPath));
+    const [base] = await exportLayerStls(page, '#logo-export-stl-btn', 2);
+    const triangles = parseBinaryStl(base.buffer);
     const zValues = [...new Set(
         triangles.flat().map((vertex) => Number(vertex[2].toFixed(3)))
     )].sort((left, right) => left - right);

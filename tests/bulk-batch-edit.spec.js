@@ -2,20 +2,9 @@ const fs = require('fs');
 const path = require('path');
 const { test, expect } = require('@playwright/test');
 
+const { unpackZip } = require('./helpers/archives');
 function getZipEntryNames(buffer) {
-    const sig = Buffer.from([0x50, 0x4b, 0x05, 0x06]);
-    const eocd = buffer.lastIndexOf(sig);
-    const entryCount = buffer.readUInt16LE(eocd + 10);
-    let offset = buffer.readUInt32LE(eocd + 16);
-    const names = [];
-    for (let i = 0; i < entryCount; i += 1) {
-        const nameLen = buffer.readUInt16LE(offset + 28);
-        const extraLen = buffer.readUInt16LE(offset + 30);
-        const commentLen = buffer.readUInt16LE(offset + 32);
-        names.push(buffer.toString('utf8', offset + 46, offset + 46 + nameLen));
-        offset += 46 + nameLen + extraLen + commentLen;
-    }
-    return names;
+    return [...unpackZip(buffer).keys()];
 }
 
 async function openBulk(page) {

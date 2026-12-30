@@ -1,6 +1,19 @@
 /* Immersive Stage — shared design system for Home and the six workspaces.
    Legacy component tokens deliberately alias this palette. Conversion and
    export controllers do not own appearance, and remain unchanged. */
+/* Serve the existing typefaces locally. A slow third party must not block tools. */
+@font-face {
+    font-family: Inter;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url("/vendor/fonts/inter/files/inter-latin-wght-normal.woff2") format("woff2");
+}
+@font-face {
+    font-family: "Plus Jakarta Sans";
+    font-weight: 200 800;
+    font-display: swap;
+    src: url("/vendor/fonts/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2") format("woff2");
+}
 :root {
     color-scheme: dark;
     --stage-bg: #0b0b10;
@@ -64,17 +77,25 @@ body.immersive-stage {
 .stage-skip:focus { top: 12px; }
 .stage-header { min-height: 84px; padding: 16px 0; margin: 0 auto; width: min(100% - 64px, 1680px); display: flex; align-items: center; justify-content: space-between; gap: 24px; border-bottom: 1px solid var(--stage-line); }
 .stage-brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font-size: 18px; font-weight: 650; letter-spacing: -.05em; flex-shrink: 0; }
-.stage-brand small { display: block; margin-top: 4px; font-size: 7px; letter-spacing: .18em; font-weight: 500; color: var(--stage-soft); }
+.stage-brand small { display: block; margin-top: 3px; font-size: 11px; letter-spacing: .05em; font-weight: 500; color: var(--stage-soft); }
 .stage-brand-mark { width: 40px; height: 40px; flex: 0 0 auto; display: block; object-fit: contain; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .stage-header-actions { display: flex; align-items: center; gap: 18px; flex-shrink: 0; }
 .stage-header-actions > a { font-size: 11px; text-decoration: none; color: var(--stage-muted); }
 .stage-tools-toggle { display: none; }
 .immersive-stage .stage-header { position: sticky; top: 0; z-index: 100; background: #0b0b10fa; line-height: 1.4; }
-.immersive-stage .genesis-id-connect, .immersive-stage .genesis-id-account { min-height: 36px; padding: 8px 12px; border-radius: 8px; background: #ffffff04; border-color: var(--stage-line); color: var(--stage-ink); font-size: 10px; font-weight: 500; }
+.immersive-stage .genesis-id-connect, .immersive-stage .genesis-id-account { min-height: 36px; padding: 8px 12px; border-radius: 8px; background: #ffffff04; border-color: var(--stage-line); color: var(--stage-ink); font-size: 12px; font-weight: 500; }
 .immersive-stage .genesis-id-menu { background: #211b2b; color: var(--stage-ink); border-color: #d3b3ff40; box-shadow: 0 18px 50px #0008; }
 .immersive-stage .genesis-id-menu > span, .immersive-stage .genesis-id-menu > small, .immersive-stage .genesis-id-actions a, .immersive-stage .genesis-id-actions button { color: var(--stage-muted); }
 .immersive-stage .genesis-id-actions a, .immersive-stage .genesis-id-actions button { background: #302439; border-color: var(--stage-line); }
 .immersive-stage .genesis-id-message { color: #f3bd98; }
+.immersive-stage .stage-header [data-genesis-id-slot] { margin: 0; }
+.immersive-stage .stage-header [data-genesis-id-slot] .genesis-id-menu {
+    right: 0;
+    left: auto;
+    width: min(19rem, calc(100vw - 52px));
+    max-height: calc(100dvh - 100px);
+    overflow-y: auto;
+}
 .stage-callback main { background: var(--stage-panel); color: var(--stage-ink); border-color: var(--stage-line); box-shadow: 0 20px 60px #0004; border-radius: 18px; }
 .stage-callback main p { color: var(--stage-muted); }
 .stage-callback main a { color: var(--stage-accent); }
@@ -249,12 +270,12 @@ body.immersive-stage.app-shell-v2 .spinner { border-color: #d3b3ff30; border-top
 }
 @media (max-width: 620px) {
     .stage-brand { font-size: 16px; }
-    .stage-brand small { font-size: 6px; }
+    .stage-brand small { display: none; }
     .stage-brand-mark { width: 36px; height: 36px; }
     body.immersive-stage.app-shell-v2 .stage-intro .tab-case-strip-title { font-size: 27px; }
     body.immersive-stage.app-shell-v2 .tab-case-strip-desc { font-size: 11px; }
     body.immersive-stage.app-shell-v2 .stage-header-actions { gap: 8px; }
-    .immersive-stage .stage-header .genesis-id-connect { padding: 8px; font-size: 9px; }
+    .immersive-stage .stage-header .genesis-id-connect { padding: 8px; font-size: 12px; }
     body.immersive-stage.app-shell-v2 :is(.slicer-inspector-pane, .logo-cleanup-grid, .svg-compare-grid, .raster-loaded-layout) { grid-template-columns: minmax(0, 1fr); }
     body.immersive-stage.app-shell-v2 .obj-preview-stage { height: 340px; }
 }
@@ -325,10 +346,20 @@ body.immersive-stage.app-shell-v2 .spinner { border-color: #d3b3ff30; border-top
         overflow: visible;
     }
     body.immersive-stage .stage-header[data-tools-enhanced] .stage-nav-link {
-        flex-direction: row;
+        flex-direction: column;
         min-height: 44px;
-        justify-content: flex-start;
+        align-items: flex-start;
+        justify-content: center;
+        gap: 2px;
         padding: 8px 12px;
+    }
+    body.immersive-stage .stage-header[data-tools-enhanced] .stage-nav-link::after {
+        content: attr(title);
+        font-size: 12px;
+        color: #d3bfa6;
+        font-weight: 400;
+        white-space: normal;
+        text-align: left;
     }
     body.immersive-stage .stage-header[data-tools-enhanced] .stage-nav-link:not([aria-current="page"]):is(:hover, :active) {
         background: transparent;

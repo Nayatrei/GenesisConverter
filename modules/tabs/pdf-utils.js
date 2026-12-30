@@ -1,3 +1,5 @@
+import { fitFileStem } from '../raster-utils.js?v=r-98cf678db3f60f95';
+
 export const PDF_IMAGE_EXPORT_MAX_EDGE = 8192;
 export const PDF_IMAGE_EXPORT_MAX_PAGE_PIXELS = 32_000_000;
 export const PDF_IMAGE_EXPORT_MAX_TOTAL_PIXELS = 128_000_000;
@@ -135,8 +137,8 @@ export function sanitizePdfFilename(rawName) {
         .replace(/[<>:"/\\|?*\u0000-\u001F]/g, '-')
         .replace(/\s+/g, ' ');
 
-    if (!cleaned) return fallback;
-    return /\.pdf$/i.test(cleaned) ? cleaned : `${cleaned}.pdf`;
+    const stem = fitFileStem(cleaned.replace(/\.pdf$/i, '').replace(/^[. ]+|[. ]+$/g, '').normalize('NFC'));
+    return stem ? `${stem}.pdf` : fallback;
 }
 
 export function getPdfImageExportDimensions({
@@ -160,7 +162,8 @@ export function getPdfImageExportDimensions({
         throw new Error('PDF page dimensions are unavailable for image export.');
     }
 
-    let scale = safeTargetWidth / safeBaseWidth;
+    const requestedScale = safeTargetWidth / safeBaseWidth;
+    let scale = requestedScale;
     scale = Math.min(
         scale,
         maxEdge / Math.max(safeBaseWidth, safeBaseHeight),
@@ -168,7 +171,9 @@ export function getPdfImageExportDimensions({
     );
     scale = Math.max(scale, 1 / Math.max(safeBaseWidth, safeBaseHeight));
 
-    let width = Math.max(1, Math.floor(safeBaseWidth * scale));
+    // (414 / 600) * 600 can be 413.999…; keep the requested pixel count
+    // unless a page safety limit actually reduced the scale.
+    let width = Math.max(1, Math.floor(scale === requestedScale ? safeTargetWidth : safeBaseWidth * scale));
     let height = Math.max(1, Math.floor(safeBaseHeight * scale));
     if (width * height > maxPixels) {
         const correction = Math.sqrt(maxPixels / (width * height));

@@ -1,15 +1,15 @@
-import { resolveMergedLayerGroups } from './shared/trace-utils.js?v=r-14bc2f09ca369715';
-import { buildShapesFromTracedataLayers, buildWeldedShapeSet } from './shared/silhouette-builder.js?v=r-14bc2f09ca369715';
-import { computeObjScalePlan } from './obj-scale.js?v=r-14bc2f09ca369715';
-import { applyCanonicalRawExtrudeTransform } from './shared/canonical-3d.js?v=r-14bc2f09ca369715';
+import { resolveMergedLayerGroups } from './shared/trace-utils.js?v=r-98cf678db3f60f95';
+import { buildShapesFromTracedataLayers, buildWeldedShapeSet } from './shared/silhouette-builder.js?v=r-98cf678db3f60f95';
+import { computeObjScalePlan } from './obj-scale.js?v=r-98cf678db3f60f95';
+import { applyCanonicalRawExtrudeTransform } from './shared/canonical-3d.js?v=r-98cf678db3f60f95';
 import {
     getAmsPrintStylePreset,
     normalizeAmsPrintStyle
-} from './config.js?v=r-14bc2f09ca369715';
+} from './config.js?v=r-98cf678db3f60f95';
 import {
     BEZEL_PRESETS,
     DEFAULT_PRINT_PROFILE,
-    analyzeMaskComponents,
+    countMaskComponents,
     clampBezelPreset,
     closeMaskData,
     countMaskPixels,
@@ -20,11 +20,11 @@ import {
     resolveBezelMaskSet,
     splitMaskByPrintability,
     traceMaskDataToShapeSet
-} from './shared/print-geometry.js?v=r-14bc2f09ca369715';
+} from './shared/print-geometry.js?v=r-98cf678db3f60f95';
 import {
     normalizeMagnetPocketConfig,
     resolveMagnetPocketPlan
-} from './shared/magnet-pockets.js?v=r-14bc2f09ca369715';
+} from './shared/magnet-pockets.js?v=r-98cf678db3f60f95';
 
 const DEFAULT_CURVE_SEGMENTS = 6;
 const BOUNDS_POINT_DIVISIONS = 16;
@@ -1207,7 +1207,13 @@ function extractMaskLoops(maskSpace, maskData) {
         if (loop[0].x === loop[loop.length - 1].x && loop[0].y === loop[loop.length - 1].y) {
             loop.pop();
         }
-        const simplified = simplifyMaskLoop(loop);
+        // These edges always follow the pixel grid. Keep just the corners
+        // in a single pass; rescanning after each splice is quadratic.
+        const simplified = loop.filter((point, i) => {
+            const previous = loop[(i + loop.length - 1) % loop.length];
+            const next = loop[(i + 1) % loop.length];
+            return previous.x !== next.x && previous.y !== next.y;
+        });
         if (simplified.length >= 4) loops.push(simplified);
     });
 
@@ -1484,8 +1490,9 @@ export function buildObjModelPlan({
         });
         const repairedSupportBaseMask = closeMaskData(maskSpace, rawSupportBaseMask, thresholds.supportCloseRadiusPx);
         supportBaseMask = hasMaskPixels(repairedSupportBaseMask) ? repairedSupportBaseMask : rawSupportBaseMask.slice();
-        repairSummary.supportBaseClosedGaps = getMaskDifferenceCount(rawSupportBaseMask, supportBaseMask) > 0;
-        repairSummary.supportBaseComponents = analyzeMaskComponents(maskSpace, supportBaseMask).length;
+        const changedSupportPixels = getMaskDifferenceCount(rawSupportBaseMask, supportBaseMask);
+        repairSummary.supportBaseClosedGaps = changedSupportPixels > 0;
+        repairSummary.supportBaseComponents = countMaskComponents(maskSpace, supportBaseMask);
 
         const repairedSupportShapeSet = buildShapeSetFromMask({
             maskData: supportBaseMask,
@@ -1509,10 +1516,10 @@ export function buildObjModelPlan({
         resolvedBaseOutputLayer.printMaskSpace = maskSpace;
         resolvedBaseOutputLayer.providesGeneratedSupportFootprint = true;
         resolvedBaseOutputLayer.repairActions = repairSummary.supportBaseClosedGaps
-            ? [{ type: 'closed-support-gaps', pixelsChanged: getMaskDifferenceCount(rawSupportBaseMask, supportBaseMask) }]
+            ? [{ type: 'closed-support-gaps', pixelsChanged: changedSupportPixels }]
             : [];
         resolvedBaseOutputLayer.componentStats = {
-            originalCount: analyzeMaskComponents(maskSpace, rawSupportBaseMask).length,
+            originalCount: changedSupportPixels ? countMaskComponents(maskSpace, rawSupportBaseMask) : repairSummary.supportBaseComponents,
             printableCount: repairSummary.supportBaseComponents,
             absorbedCount: 0
         };
@@ -1697,18 +1704,20 @@ export function buildObjModelPlan({
 
         const split = splitMaskByPrintability(maskSpace, printableLayerMask, {
             minAreaPx: thresholds.minAreaPx,
-            featureProbeRadiusPx: thresholds.featureProbeRadiusPx
+            featureProbeRadiusPx: thresholds.featureProbeRadiusPx,
+            collectIndices: false
         });
         const printableCount = split.components.filter((component) => component.printable).length;
         const absorbedCount = split.components.length - printableCount;
 
+        const changedLayer = getMaskDifferenceCount(rawLayerMask, printableLayerMask) > 0;
         layer.componentStats = {
-            originalCount: analyzeMaskComponents(maskSpace, rawLayerMask).length,
+            originalCount: changedLayer ? countMaskComponents(maskSpace, rawLayerMask) : split.components.length,
             printableCount,
             absorbedCount
         };
 
-        if (getMaskDifferenceCount(rawLayerMask, printableLayerMask) > 0) {
+        if (changedLayer) {
             layer.repairActions.push({ type: 'repaired-detail-mask' });
         }
         if (absorbedCount > 0) {

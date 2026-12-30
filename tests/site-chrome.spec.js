@@ -91,23 +91,29 @@ test('shared header fits desktop and exposes every mobile navigation link withou
     }
 });
 
-test('compact Tools disclosure supports keyboard dismiss, in-place navigation and history', async ({ page }) => {
+test('compact Tools disclosure supports keyboard dismiss, in-place navigation and history', async ({ page, browserName }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/pdf');
     const toggle = page.getByRole('button', { name: /Tools.*PDF/ });
     await expect(toggle).toBeVisible();
     await toggle.focus();
     await page.keyboard.press('Enter');
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab');
     await expect(page.locator('#stage-tools-navigation [data-nav-id="home"]')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(toggle).toBeFocused();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    // Changing tools from far down the old page should not hide the new
+    // heading underneath the sticky header.
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(80);
     await toggle.click();
     await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Annotate' }).click();
     await expect(page).toHaveURL(/\/annotate$/);
     await expect(page.locator('[data-stage-tools-toggle]')).toHaveAttribute('aria-expanded', 'false');
     await expect(page.getByRole('button', { name: /Tools.*Annotate/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Annotate', exact: true })).toBeFocused();
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
     await page.goBack();
     await expect(page.getByRole('button', { name: /Tools.*PDF/ })).toBeVisible();
 });
@@ -130,19 +136,26 @@ test('the compact touch menu does not give an inactive tool a selected surface',
     }
 });
 
-test('forced colors preserves independent current tool and keyboard focus cues', async ({ page }) => {
+test('forced colors preserves independent current tool and keyboard focus cues', async ({ page, browserName }) => {
     await page.emulateMedia({forcedColors:'active'});
     await page.setViewportSize({width:390,height:844});
     await page.goto('/pdf');
     const toggle = page.locator('[data-stage-tools-toggle]');
     await toggle.focus();
     await page.keyboard.press('Enter');
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab');
     const current = page.locator('#stage-tools-navigation [aria-current="page"]');
     await expect(current).toHaveCSS('border-inline-start-width','4px');
     await expect(page.locator(':focus-visible')).toHaveText('Home');
     await expect(page.locator(':focus-visible')).toHaveCSS('outline-style','solid');
-    await expect(page.locator('.brand-footer-icon')).toHaveCSS('forced-color-adjust','none');
+    const icon = page.locator('.brand-footer-icon');
+    await expect(icon).toBeVisible();
+    // WebKit can emulate the media query without implementing this CSS property.
+    if (await page.evaluate(() => CSS.supports('forced-color-adjust', 'none'))) {
+        await expect(icon).toHaveCSS('forced-color-adjust', 'none');
+    } else {
+        await expect.poll(() => icon.evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+    }
 });
 
 test('footer follows the company manual: 64px logo, 3 columns, mobile stacking', async ({ page }) => {

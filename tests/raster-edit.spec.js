@@ -67,6 +67,7 @@ test('raster edit hub: transforms, crop, adjustments, webp export', async ({ pag
     await expect(page.locator('[data-preset="original"]')).toHaveClass(/active/);
 
     // A manual slider move clears the preset match.
+    await page.locator('#raster-content').getByText('Light and color', { exact: true }).click();
     await page.locator('#raster-adjust-contrast').fill('40');
     await page.locator('#raster-adjust-contrast').dispatchEvent('input');
     await expect(page.locator('[data-preset="original"]')).not.toHaveClass(/active/);
@@ -83,6 +84,9 @@ test('raster edit hub: transforms, crop, adjustments, webp export', async ({ pag
         page.locator('#save-resized-webp-btn').click()
     ]);
     expect(download.suggestedFilename()).toMatch(/\.webp$/);
+    const webp = await require('node:fs/promises').readFile(await download.path());
+    expect(webp.toString('ascii', 0, 4)).toBe('RIFF');
+    expect(webp.toString('ascii', 8, 12)).toBe('WEBP');
 
     // Revert clears crop and transforms.
     await page.locator('#raster-edit-reset').click();
@@ -91,7 +95,7 @@ test('raster edit hub: transforms, crop, adjustments, webp export', async ({ pag
     expect(errors, errors.join('\n')).toEqual([]);
 });
 
-test('mobile Raster keeps replacement local and exposes a keyboard path from edit to export', async ({ page }) => {
+test('mobile Raster keeps replacement local and exposes a keyboard path from edit to export', async ({ page, browserName }) => {
     await page.setViewportSize({ width: 320, height: 720 });
     await loadRaster(page);
     const replace = page.getByRole('button', { name: 'Replace image', exact: true });
@@ -104,7 +108,7 @@ test('mobile Raster keeps replacement local and exposes a keyboard path from edi
     await jump.focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('#download-footer')).toBeFocused();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab');
     await expect(page.locator('#save-resized-jpg-btn')).toBeFocused();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });

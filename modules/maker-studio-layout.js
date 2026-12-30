@@ -142,7 +142,8 @@ export function mountMakerStudios() {
             if (show) compareImage.src = comparisonSource.src;
             comparison.hidden = !show;
             compare.setAttribute('aria-pressed', String(show));
-            compare.textContent = show ? 'Return to 3D' : 'View original';
+            const returnLabel = model.hasAttribute('data-flat-view') ? 'Return to preview' : 'Return to 3D';
+            compare.textContent = show ? returnLabel : 'View original';
         }
         compare.addEventListener('click', () => showOriginal(comparison.hidden));
         comparisonSource?.addEventListener('load', () => {
@@ -299,6 +300,21 @@ export function mountMakerStudios() {
             output?.querySelector('.codex-settings-link')?.remove();
         } else {
             move('.folio-logo-render-actions', sourceBar);
+            const design = root.querySelector('#logo-first-design');
+            comparisonSource?.addEventListener('load', () => {
+                if (!design?.isConnected) return;
+                design.src = comparisonSource.src;
+                design.hidden = false;
+            });
+            root.querySelector('#logo-edit-name')?.addEventListener('click', () => {
+                select('type', { focus: true });
+                if (!root.querySelector('[data-logo-source-mode="html"].active')) {
+                    root.querySelector('[data-logo-source-mode="html"]')?.click();
+                }
+                const field = root.querySelector('#logo-builder-text');
+                field?.focus({ preventScroll: true });
+                field?.select();
+            });
         }
 
         const compact = matchMedia('(min-width: 1024px)').matches;

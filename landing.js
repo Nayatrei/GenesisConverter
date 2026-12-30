@@ -5,9 +5,14 @@
     if (recentToolLink) {
         try {
             const lastTool = window.localStorage.getItem('genesis:lastTool');
-            if (supportedTools.has(lastTool)) recentToolLink.href = lastTool;
+            if (supportedTools.has(lastTool)) {
+                const name = document.querySelector(`[data-tool-path="${lastTool}"] strong`)?.textContent;
+                recentToolLink.href = lastTool;
+                recentToolLink.textContent = `Open ${name} again`;
+                recentToolLink.parentElement.hidden = false;
+            }
         } catch {
-            // The default 3D route remains available when storage is blocked.
+            // Do not suggest a recent tool when storage is blocked.
         }
     }
 
