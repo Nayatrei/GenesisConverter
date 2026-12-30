@@ -1,4 +1,4 @@
-import { createZipFile } from '../shared/zip.js?v=r-ac19e77e4db35e6f';
+import { createZipFile } from '../shared/zip.js?v=r-563b2ec774fd0b80';
 import {
     canEncodeWebpNatively,
     canvasToBlobAsync,
@@ -19,7 +19,7 @@ import {
     loadImageElementFromFile,
     sanitizeFileComponent,
     supportsAlphaForFormat
-} from '../raster-utils.js?v=r-ac19e77e4db35e6f';
+} from '../raster-utils.js?v=r-563b2ec774fd0b80';
 import {
     ADJUSTMENT_KEYS,
     ADJUSTMENT_RANGES,
@@ -31,7 +31,7 @@ import {
     isNeutralAdjustments,
     matchFilterPreset,
     normalizeAdjustments
-} from '../shared/image-adjust.js?v=r-ac19e77e4db35e6f';
+} from '../shared/image-adjust.js?v=r-563b2ec774fd0b80';
 
 // ── Export formats ─────────────────────────────────────────────────────────
 // WEBP is wrapped locally rather than pushed into raster-utils.js, matching the
@@ -130,7 +130,7 @@ let heicModulePromise = null;
 function loadHeicModule() {
     if (!heicModulePromise) {
         // A failed load clears the cache so a later batch can retry.
-        heicModulePromise = import('../shared/heic.js?v=r-ac19e77e4db35e6f')
+        heicModulePromise = import('../shared/heic.js?v=r-563b2ec774fd0b80')
             .catch((error) => {
                 heicModulePromise = null;
                 throw error;

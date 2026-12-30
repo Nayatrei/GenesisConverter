@@ -1,5 +1,5 @@
 // Real local files: examples use exactly the same import and export paths as a user's files.
-import { makeExampleImage } from '../shared/example-art.js?v=r-ac19e77e4db35e6f';
+import { makeExampleImage } from '../shared/example-art.js?v=r-563b2ec774fd0b80';
 
 function makeNote(title, copy, mint) {
     const canvas = document.createElement('canvas');

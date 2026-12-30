@@ -1,5 +1,5 @@
-import { markTransparentPixels, stripTransparentPalette } from './image-utils.js?v=r-ac19e77e4db35e6f';
-import { buildTracedataSubset } from './trace-utils.js?v=r-ac19e77e4db35e6f';
+import { markTransparentPixels, stripTransparentPalette } from './image-utils.js?v=r-563b2ec774fd0b80';
+import { buildTracedataSubset } from './trace-utils.js?v=r-563b2ec774fd0b80';
 
 const MASK_POINT_DIVISIONS = 48;
 const MASK_BOUNDS_POINT_DIVISIONS = 24;

@@ -512,11 +512,13 @@ for (const [errorCode, notice] of [
 }
 
 test('callback error with a mismatched or missing state shows the error page', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/');
     await seedPending(page, { state: 'b'.repeat(43), returnTo: '/raster' });
     await page.goto(`/auth/callback/?error=access_denied&state=${'c'.repeat(43)}&error_description=INJECTED-TEXT`);
     await expect(page.getByRole('heading', { name: 'Could not connect Genesis ID' })).toBeVisible();
     await expect(page.locator('#callback-status')).toContainText('Genesis ID callback is invalid or expired. Please start again.');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await expect(page.locator('body')).not.toContainText('INJECTED-TEXT');
     await expect(page.locator('body')).not.toContainText('access_denied');
     expect(new URL(page.url()).pathname).toBe('/auth/callback/');

@@ -9,11 +9,11 @@
     <meta name="genesis-id-app-id" content="genesis-editor">
     <meta name="genesis-id-callback-path" content="/auth/callback/">
     <title>Connecting Genesis ID — Genesis Editor</title>
-    <link rel="stylesheet" href="/genesis-id.css?v=r-ac19e77e4db35e6f">
+    <link rel="stylesheet" href="/genesis-id.css?v=r-563b2ec774fd0b80">
     <style>
         :root { color-scheme: light; font-family: Inter, system-ui, sans-serif; }
         body { min-height: 100vh; margin: 0; display: grid; place-items: center; color: #24202d; background: #f3f0fa; }
-        main { width: min(28rem, calc(100% - 2rem)); padding: 2rem; border: 1px solid #e2daef; border-radius: 1.5rem; background: #fff; box-shadow: 0 1.25rem 4rem rgba(47, 36, 67, 0.14); text-align: center; }
+        main { box-sizing: border-box; width: min(32rem, calc(100% - 2rem)); min-width: 0; padding: clamp(1rem, 6vw, 2rem); overflow-wrap: anywhere; border: 1px solid #e2daef; border-radius: 1.5rem; background: #fff; box-shadow: 0 1.25rem 4rem rgba(47, 36, 67, 0.14); text-align: center; }
         h1 { margin: 0; font-size: 1.35rem; }
         p { margin: 0.75rem 0 0; color: #666170; line-height: 1.55; }
         .callback-actions { display: none; margin-top: 1.2rem; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: center; }
@@ -23,7 +23,7 @@
         .callback-actions button[hidden] { display: none; }
         .callback-actions :is(a, button):focus-visible { outline: 3px solid rgba(124, 58, 237, 0.4); outline-offset: 2px; }
     </style>
-    <link rel="stylesheet" href="/stage-theme.css?v=r-ac19e77e4db35e6f">
+    <link rel="stylesheet" href="/stage-theme.css?v=r-563b2ec774fd0b80">
     <!-- BRAND-ICONS:start -->
     <link rel="icon" type="image/x-icon" sizes="16x16 24x24 32x32 48x48 64x64 128x128 256x256" href="/favicon.ico?v=brand-f7912cbe3dbcde5e">
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png?v=brand-f7912cbe3dbcde5e">
@@ -42,7 +42,7 @@
             <a href="/" data-callback-back>Back to Genesis Editor</a>
         </div>
     </main>
-    <script src="/genesis-id.js?v=r-ac19e77e4db35e6f"></script>
+    <script src="/genesis-id.js?v=r-563b2ec774fd0b80"></script>
     <script>
         (async () => {
             const status = document.getElementById('callback-status');

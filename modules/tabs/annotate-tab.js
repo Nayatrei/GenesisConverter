@@ -18,7 +18,7 @@
  *   frame   { color, strokeWidth, rounded }
  */
 
-import { canvasToBlobAsync } from '../raster-utils.js?v=r-ac19e77e4db35e6f';
+import { canvasToBlobAsync } from '../raster-utils.js?v=r-563b2ec774fd0b80';
 
 const VIEW_MAX_DIMENSION = 1400;
 

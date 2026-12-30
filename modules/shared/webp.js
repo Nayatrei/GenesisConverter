@@ -17,7 +17,7 @@ function stop() {
 }
 
 function start() {
-    const instance = new Worker(new URL('./webp-worker.js?v=r-ac19e77e4db35e6f', import.meta.url), { type: 'module' });
+    const instance = new Worker(new URL('./webp-worker.js?v=r-563b2ec774fd0b80', import.meta.url), { type: 'module' });
     instance.onerror = () => { if (worker === instance) stop(); };
     instance.onmessage = ({ data: { id, blob } }) => {
         const request = pending.get(id);

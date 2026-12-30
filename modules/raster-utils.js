@@ -344,7 +344,7 @@ export function canEncodeWebpNatively() {
 
 async function encodeLocalWebp(canvas, quality) {
     try {
-        const { encodeWebp } = await import('./shared/webp.js?v=r-ac19e77e4db35e6f');
+        const { encodeWebp } = await import('./shared/webp.js?v=r-563b2ec774fd0b80');
         return await encodeWebp(canvas, quality);
     } catch {
         throw new Error('Could not save WebP. Try a smaller picture, or choose PNG instead.');

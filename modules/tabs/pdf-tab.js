@@ -5,7 +5,7 @@ import {
     PDF_IMAGE_EXPORT_MAX_TOTAL_BYTES,
     sanitizePdfFilename,
     validatePdfImageExportPlan
-} from './pdf-utils.js?v=r-ac19e77e4db35e6f';
+} from './pdf-utils.js?v=r-563b2ec774fd0b80';
 import {
     canvasToBlobAsync,
     estimateSizeBytes,
@@ -13,15 +13,15 @@ import {
     formatBytes,
     getRasterExtension,
     sanitizeFileComponent
-} from '../raster-utils.js?v=r-ac19e77e4db35e6f';
-import { createZipFile } from '../shared/zip.js?v=r-ac19e77e4db35e6f';
-import { createImageToPdfController } from './pdf-image-to-pdf.js?v=r-ac19e77e4db35e6f';
-import { createPdfOcrController } from './pdf-ocr.js?v=r-ac19e77e4db35e6f';
-import { createPdfCompressionController } from './pdf-compress-ui.js?v=r-ac19e77e4db35e6f';
+} from '../raster-utils.js?v=r-563b2ec774fd0b80';
+import { createZipFile } from '../shared/zip.js?v=r-563b2ec774fd0b80';
+import { createImageToPdfController } from './pdf-image-to-pdf.js?v=r-563b2ec774fd0b80';
+import { createPdfOcrController } from './pdf-ocr.js?v=r-563b2ec774fd0b80';
+import { createPdfCompressionController } from './pdf-compress-ui.js?v=r-563b2ec774fd0b80';
 
-import { createImportQueue } from '../shared/import-queue.js?v=r-ac19e77e4db35e6f';
+import { createImportQueue } from '../shared/import-queue.js?v=r-563b2ec774fd0b80';
 
-import { createPagePreviews, localPdfFonts, PREVIEW_GROUP_SIZE } from './pdf-previews.js?v=r-ac19e77e4db35e6f';
+import { createPagePreviews, localPdfFonts, PREVIEW_GROUP_SIZE } from './pdf-previews.js?v=r-563b2ec774fd0b80';
 
 let pdfLibPromise = null;
 let pdfJsPromise = null;
@@ -62,16 +62,16 @@ async function exportCanvasToImageBlob(canvas, format) {
 
 async function getPdfLib() {
     if (!pdfLibPromise) {
-        pdfLibPromise = import('../../vendor/pdf-lib/pdf-lib.esm.min.js?v=r-ac19e77e4db35e6f');
+        pdfLibPromise = import('../../vendor/pdf-lib/pdf-lib.esm.min.js?v=r-563b2ec774fd0b80');
     }
     return pdfLibPromise;
 }
 
 async function getPdfJs() {
     if (!pdfJsPromise) {
-        pdfJsPromise = import('../../vendor/pdfjs/pdf.min.mjs?v=r-ac19e77e4db35e6f').then((pdfjs) => {
+        pdfJsPromise = import('../../vendor/pdfjs/pdf.min.mjs?v=r-563b2ec774fd0b80').then((pdfjs) => {
             pdfjs.GlobalWorkerOptions.workerSrc =
-                new URL('../../vendor/pdfjs/pdf.worker.min.mjs?v=r-ac19e77e4db35e6f', import.meta.url).href;
+                new URL('../../vendor/pdfjs/pdf.worker.min.mjs?v=r-563b2ec774fd0b80', import.meta.url).href;
             return pdfjs;
         });
     }
@@ -1687,7 +1687,7 @@ export function createPdfTabController({
         button.textContent = 'Opening example…';
         let label = 'Try an example';
         try {
-            const { makePdfExamples } = await import('./pdf-examples.js?v=r-ac19e77e4db35e6f');
+            const { makePdfExamples } = await import('./pdf-examples.js?v=r-563b2ec774fd0b80');
             const files = await makePdfExamples(task, getPdfLib);
             if (state.activeTab !== 'pdf' || task !== getActiveTask() || hasInput(task)) return;
             if (task === 'compress') compressionController.setFiles(files);

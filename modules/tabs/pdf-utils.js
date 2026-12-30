@@ -1,4 +1,4 @@
-import { fitFileStem } from '../raster-utils.js?v=r-ac19e77e4db35e6f';
+import { fitFileStem } from '../raster-utils.js?v=r-563b2ec774fd0b80';
 
 export const PDF_IMAGE_EXPORT_MAX_EDGE = 8192;
 export const PDF_IMAGE_EXPORT_MAX_PAGE_PIXELS = 32_000_000;
