@@ -116,10 +116,13 @@ test('bulk saves the edited dimensions, filename and chosen photo without an ext
     await expect(page.locator('#bulk-selected-name')).not.toHaveText(original);
     await page.locator('#bulk-remove').click();
     await expect(page.locator('#bulk-selected-name')).toHaveText(original);
+    await page.locator('#bulk-settings > summary').click();
     await page.getByRole('button', { name: 'Fixed size' }).click();
+    await expect(page.locator('.bulk-chip-row .active')).toHaveCount(0);
     await page.locator('#bulk-target-width').fill('391');
     await page.locator('#bulk-target-height').fill('240');
     await page.locator('#bulk-fit-mode').selectOption('cover');
+    await page.locator('.bulk-options summary').click();
     await page.locator('#bulk-keep-names-toggle').click();
     await page.locator('#bulk-output-name').fill('leaves.2026');
     const { name, bytes } = await save(page, '#bulk-download-btn');

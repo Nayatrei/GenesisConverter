@@ -4649,31 +4649,6 @@ body.app-shell-v2 .pdf-eyebrow {
     background-repeat: no-repeat;
 }
 
-/* Apply button (small ghost button) */
-.bulk-v2 .bulk-apply-btn {
-    padding: 0.45rem 0.95rem;
-    border-radius: 999px;
-    border: 1px solid var(--bulk-hairline-strong);
-    background: rgba(93, 77, 157,0.04);
-    color: var(--bulk-text-primary);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    cursor: pointer;
-    transition:
-        transform 350ms var(--bulk-ease),
-        background 350ms var(--bulk-ease),
-        border-color 350ms var(--bulk-ease);
-}
-
-.bulk-v2 .bulk-apply-btn:hover {
-    background: rgba(93, 77, 157,0.08);
-    border-color: rgba(93, 77, 157,0.18);
-}
-
-.bulk-v2 .bulk-apply-btn:active {
-    transform: scale(0.97);
-}
 
 /* ── Inline actions (toggles + CTA) ─────────────────────────── */
 
@@ -4754,7 +4729,7 @@ body.app-shell-v2 .pdf-eyebrow {
     display: none;
 }
 
-/* ── Hero CTA: pill + nested icon circle ────────────────────── */
+/* Bulk download */
 
 .bulk-v2 .bulk-cta {
     position: relative;
@@ -4804,36 +4779,6 @@ body.app-shell-v2 .pdf-eyebrow {
     box-shadow: none;
 }
 
-.bulk-v2 .bulk-cta-label {
-    line-height: 1;
-}
-
-.bulk-v2 .bulk-cta-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    background: rgba(93, 77, 157,0.18);
-    box-shadow: inset 0 1px 0 rgba(93, 77, 157,0.25);
-    transition: transform 500ms var(--bulk-ease-spring), background 350ms var(--bulk-ease);
-}
-
-.bulk-v2 .bulk-cta-icon svg {
-    width: 14px;
-    height: 14px;
-}
-
-.bulk-v2 .bulk-cta:hover:not(:disabled) .bulk-cta-icon {
-    transform: translateX(3px) scale(1.06);
-    background: rgb(255 255 255 / 0.32);
-}
-
-.bulk-v2 .bulk-cta:disabled .bulk-cta-icon {
-    background: rgba(93, 77, 157,0.04);
-    box-shadow: none;
-}
 
 /* ── Summary grid (3 stat cards) ────────────────────────────── */
 

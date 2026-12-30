@@ -1,10 +1,10 @@
-import { createDefaultTraceControls } from './shared/trace-controls.js?v=r-98cf678db3f60f95';
+import { createDefaultTraceControls } from './shared/trace-controls.js?v=r-ac19e77e4db35e6f';
 import {
     DEFAULT_AMS_PRINT_STYLE,
     OBJ_DEFAULT_ROTATION,
     getAmsPrintStylePreset
-} from './config.js?v=r-98cf678db3f60f95';
-import { createDefaultMagnetPocketConfig } from './shared/magnet-pockets.js?v=r-98cf678db3f60f95';
+} from './config.js?v=r-ac19e77e4db35e6f';
+import { createDefaultMagnetPocketConfig } from './shared/magnet-pockets.js?v=r-ac19e77e4db35e6f';
 
 /**
  * Returns the initial application state object.

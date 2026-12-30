@@ -1,4 +1,4 @@
-import { createImportQueue } from '../shared/import-queue.js?v=r-98cf678db3f60f95';
+import { createImportQueue } from '../shared/import-queue.js?v=r-ac19e77e4db35e6f';
 
 // Only rasterize the pages a person is looking at. Never keep a PDF worker
 // open just because a document is in the list.

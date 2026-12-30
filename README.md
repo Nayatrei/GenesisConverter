@@ -31,7 +31,7 @@ The frontend is a client-side multi-tab app served by a lightweight Node transfe
 - **Logo** — HTML or PNG input → color-layered SVG → Three.js 3D preview → OBJ / 3MF / STL export. Backing-plate and per-layer thickness controls for multi-filament AMS printing.
 - **Bambu 3D** — Image tracing and color-layered models with an interactive print preview and separate Fit model and Fit bed views.
 - **Raster** — Crop, rotate, adjust, and resize an image before JPG, PNG, WebP, or TGA export.
-- **Bulk** — Choose several images or a folder. Check individual photos, remove extras, resize or rename the set and download one ZIP.
+- **Bulk** — Choose photos or a folder, then **Download ZIP**. To resize first, tap **25%** or **50%**, or open **Custom size and format**. If the browser did not start the download, use **Download ZIP again** without repeating the conversion. Editing the set clears the previous ZIP.
 - **PDF** — **Reduce Size** automatically measures a Flattened · Balanced copy as soon as one PDF is opened. Original size, measured copy size, and Download copy follow in one reading order; Standard and Image-only modes are optional. Other tasks combine and arrange pages, convert between images and PDF, and read scanned text. Processing runs on the device. Flattening may remove interactive elements; the source remains unchanged, and a smaller copy is not guaranteed.
 - **Annotate** — Draw, add text and shapes, blur regions, and frame an image before export. Undo also restores a cleared drawing.
 

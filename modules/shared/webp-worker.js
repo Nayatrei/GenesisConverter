@@ -1,5 +1,5 @@
-import createEncoder from '../../vendor/webp/codec/enc/webp_enc.js?v=r-98cf678db3f60f95';
-import { defaultOptions } from '../../vendor/webp/meta.js?v=r-98cf678db3f60f95';
+import createEncoder from '../../vendor/webp/codec/enc/webp_enc.js?v=r-ac19e77e4db35e6f';
+import { defaultOptions } from '../../vendor/webp/meta.js?v=r-ac19e77e4db35e6f';
 
 let encoder;
 self.onmessage = async ({ data: { id, pixels, width, height, quality } }) => {

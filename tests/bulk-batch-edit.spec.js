@@ -30,6 +30,7 @@ test('WEBP export, batch rotate and adjustments reach the ZIP', async ({ page },
     await expect(page.locator('#bulk-preview-canvas')).toBeVisible();
 
     // Batch rotate swaps the effective W/H for the resize maths.
+    await page.locator('.bulk-batch-card > summary').click();
     await page.locator('#bulk-rotate-cw').click();
     await expect(page.locator('#bulk-transform-readout')).toHaveText('90°');
     await expect(page.locator('#bulk-selected-output-dims')).toHaveText('4×8px');
@@ -47,6 +48,7 @@ test('WEBP export, batch rotate and adjustments reach the ZIP', async ({ page },
     await expect(page.locator('#bulk-adjust-grid .bulk-adjust-slider')).toHaveCount(8);
 
     // WEBP tab renames the export target.
+    await page.locator('#bulk-settings > summary').click();
     await page.locator('.bulk-format-tab[data-format="webp"]').click();
     await expect(page.locator('#bulk-preview-format')).toHaveText('WEBP');
     await expect(page.locator('#bulk-preview-list')).toContainText('wide.webp');
@@ -59,7 +61,8 @@ test('WEBP export, batch rotate and adjustments reach the ZIP', async ({ page },
 
     // The bytes really are WEBP: RIFF....WEBP.
     expect(zip.includes(Buffer.from('WEBP'))).toBe(true);
-    await expect(page.locator('#status-text')).toContainText('Exported 1 image(s)');
+    await expect(page.locator('#bulk-choice')).toContainText('ZIP ready');
+    await expect(page.locator('#bulk-export-count')).toHaveText('1 image in this ZIP');
 });
 
 test('reset controls return the batch to neutral', async ({ page }, testInfo) => {
@@ -74,6 +77,7 @@ test('reset controls return the batch to neutral', async ({ page }, testInfo) =>
     await page.locator('#bulk-folder-input').setInputFiles(dir);
     await expect(page.locator('#bulk-preview-count')).toHaveText('1');
 
+    await page.locator('.bulk-batch-card > summary').click();
     await page.locator('#bulk-rotate-ccw').click();
     await page.locator('.bulk-preset-chip[data-bulk-preset="warm"]').click();
     await expect(page.locator('#bulk-transform-reset')).toBeEnabled();

@@ -1,7 +1,7 @@
-import { createAnnotateTabController } from './modules/tabs/annotate-tab.js?v=r-98cf678db3f60f95';
-import { createBulkTabController } from './modules/tabs/bulk-tab.js?v=r-98cf678db3f60f95';
-import { createRasterTabController } from './modules/tabs/raster-tab.js?v=r-98cf678db3f60f95';
-import { createPdfTabController } from './modules/tabs/pdf-tab.js?v=r-98cf678db3f60f95';
+import { createAnnotateTabController } from './modules/tabs/annotate-tab.js?v=r-ac19e77e4db35e6f';
+import { createBulkTabController } from './modules/tabs/bulk-tab.js?v=r-ac19e77e4db35e6f';
+import { createRasterTabController } from './modules/tabs/raster-tab.js?v=r-ac19e77e4db35e6f';
+import { createPdfTabController } from './modules/tabs/pdf-tab.js?v=r-ac19e77e4db35e6f';
 import {
     getDataUrlSize,
     getFileStem,
@@ -10,15 +10,15 @@ import {
     isImportableImageFile,
     normalizeImageBlob,
     sanitizeFileComponent
-} from './modules/raster-utils.js?v=r-98cf678db3f60f95';
+} from './modules/raster-utils.js?v=r-ac19e77e4db35e6f';
 // Only the classifier is imported eagerly — it is a few string checks. The
 // ~1.4 MB libheif WebAssembly build behind decodeHeicToBlob stays unloaded
 // until the HEIC branch below actually asks for it.
-import { isHeicFile } from './modules/shared/heic.js?v=r-98cf678db3f60f95';
-import { createElements } from './modules/app-elements.js?v=r-98cf678db3f60f95';
-import { createState } from './modules/app-state.js?v=r-98cf678db3f60f95';
-import { applyTabCase } from './modules/tab-cases.js?v=r-98cf678db3f60f95';
-import { createSourceDisclosure, mountStageLayout } from './modules/stage-layout.js?v=r-98cf678db3f60f95';
+import { isHeicFile } from './modules/shared/heic.js?v=r-ac19e77e4db35e6f';
+import { createElements } from './modules/app-elements.js?v=r-ac19e77e4db35e6f';
+import { createState } from './modules/app-state.js?v=r-ac19e77e4db35e6f';
+import { applyTabCase } from './modules/tab-cases.js?v=r-ac19e77e4db35e6f';
+import { createSourceDisclosure, mountStageLayout } from './modules/stage-layout.js?v=r-ac19e77e4db35e6f';
 
 async function loadTabPartials() {
     const appVersion = window.__GENESIS_APP_VERSION__
@@ -64,12 +64,12 @@ async function initializeApplication() {
     function prepare3D() {
         // Keep the entire tracing/3MF dependency tree out of photo and PDF tools.
         return runtime3D ??= Promise.all([
-            import('./modules/tabs/svg-tab.js?v=r-98cf678db3f60f95'),
-            import('./modules/tabs/logo-tab.js?v=r-98cf678db3f60f95'),
-            import('./modules/shared/magnet-pocket-controls.js?v=r-98cf678db3f60f95'),
-            import('./modules/maker-studio-layout.js?v=r-98cf678db3f60f95'),
-            import('./imagetracer_v1.2.6.js?v=r-98cf678db3f60f95'),
-            import('./three-setup.js?v=r-98cf678db3f60f95')
+            import('./modules/tabs/svg-tab.js?v=r-ac19e77e4db35e6f'),
+            import('./modules/tabs/logo-tab.js?v=r-ac19e77e4db35e6f'),
+            import('./modules/shared/magnet-pocket-controls.js?v=r-ac19e77e4db35e6f'),
+            import('./modules/maker-studio-layout.js?v=r-ac19e77e4db35e6f'),
+            import('./imagetracer_v1.2.6.js?v=r-ac19e77e4db35e6f'),
+            import('./three-setup.js?v=r-ac19e77e4db35e6f')
         ]);
     }
     const initialTab = getTabFromPathname();
@@ -315,8 +315,7 @@ async function initializeApplication() {
         state,
         elements,
         showLoader,
-        syncWorkspaceView,
-        downloadBlob
+        syncWorkspaceView
     });
 
     let svgTab = null;
@@ -609,7 +608,7 @@ async function initializeApplication() {
     // is never downloaded by visitors who only import PNG/JPG.
     async function convertHeicForImport(file, updateImportProgress, progress = 0.08) {
         updateImportProgress(progress, `Converting ${file.name || 'image'} from HEIC`);
-        const { decodeHeicToBlob } = await import('./modules/shared/heic.js?v=r-98cf678db3f60f95');
+        const { decodeHeicToBlob } = await import('./modules/shared/heic.js?v=r-ac19e77e4db35e6f');
         const pngBlob = await decodeHeicToBlob(file, 'image/png');
         const pngName = `${getFileStem(file.name || 'image')}.png`;
         return new File([pngBlob], pngName, { type: 'image/png' });
@@ -779,7 +778,7 @@ async function initializeApplication() {
                     notice.textContent = state.activeTab === 'pdf'
                         ? 'Drop the file on the selected PDF tool’s file chooser.'
                         : state.activeTab === 'bulk'
-                            ? 'Drop photos on Add photos, or use Choose images.'
+                            ? 'Drop photos on the file picker above.'
                             : state.activeTab === 'logo' && state.logo?.htmlModeActive
                                 ? 'Switch to Image to import a source logo.'
                                 : 'Drop images on the file chooser above the work area.';
@@ -828,7 +827,7 @@ async function initializeApplication() {
             const batch = state.bulk.files;
             example.disabled = true;
             try {
-                const { makeExampleImage } = await import('./modules/shared/example-art.js?v=r-98cf678db3f60f95');
+                const { makeExampleImage } = await import('./modules/shared/example-art.js?v=r-ac19e77e4db35e6f');
                 const files = await Promise.all((tool === 'bulk' ? [0, 1] : [0]).map(makeExampleImage));
                 if (tool !== state.activeTab || state.sourceGeneration !== generation || state.bulk.files !== batch) return;
                 if (tool === 'bulk') await bulkTab.handleFolderSelection(files, { loose: true });
@@ -1010,7 +1009,15 @@ async function initializeApplication() {
     window.__GENESIS_APP_EVENTS_BOUND__ = true;
     const pendingImportFile = window.__GENESIS_PENDING_IMPORT_FILE__;
     window.__GENESIS_PENDING_IMPORT_FILE__ = null;
-    if (pendingImportFile) {
+    // These inputs already exist while their controller is still loading.
+    // A selection delivered before bindEvents() is still on the native input.
+    const pendingBatch = initialTab === 'bulk' && [elements.bulkFolderInput, document.getElementById('bulk-files-input')]
+        .find(input => input?.files?.length);
+    if (pendingBatch) {
+        const files = Array.from(pendingBatch.files);
+        pendingBatch.value = '';
+        await bulkTab.handleFolderSelection(files, { loose: pendingBatch !== elements.bulkFolderInput });
+    } else if (pendingImportFile) {
         if (elements.fileInput) elements.fileInput.value = '';
         await handleImportedFile(pendingImportFile);
     }

@@ -32,9 +32,9 @@ for (const width of [390, 1440]) {
             expect(layout.noSidebar, route).toBe(true);
             expect(layout.controlsInMain, route).toBe(true);
             if (route === '/bulk') {
-                await expect(page.locator('.bulk-format-tab.active')).toHaveCSS('color', 'rgb(89, 30, 37)');
-                await expect(page.getByRole('heading', { name: 'Batch output' })).toBeHidden();
-                await expect(page.locator('.bulk-format-tab[data-format="jpg"]')).toBeEnabled();
+                await expect(page.getByRole('button', { name: 'Choose photos' })).toBeVisible();
+                await expect(page.locator('#bulk-photo-preview')).toBeHidden();
+                await expect(page.locator('#bulk-settings')).toBeHidden();
             }
         }
     });

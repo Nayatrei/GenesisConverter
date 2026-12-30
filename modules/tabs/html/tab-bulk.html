@@ -1,112 +1,115 @@
                     <div id="tab-bulk" class="export-panel hidden bulk-v2">
                         <div class="bulk-grid">
-                            <!-- ─── LEFT: Bulk Preview ─── -->
+                            <!-- Settings apply to the whole set; preview shows one photo. -->
                             <section class="bulk-shell bulk-shell--preview">
                                 <div class="bulk-core">
-                                    <header class="bulk-section-head">
-                                        <h4 class="bulk-section-title">Batch settings</h4>
-                                        <a id="bulk-jump" href="#bulk-photo-preview">Preview photos ↓</a>
+                                    <div id="bulk-saving" class="bulk-download-area" tabindex="-1">
+                                        <div class="folio-bulk-export">
+                                            <div class="folio-bulk-result" role="status" aria-atomic="true">
+                                                <strong id="bulk-archive-name" dir="auto"></strong>
+                                                <p id="bulk-export-count"></p>
+                                                <span id="bulk-choice"></span>
+                                            </div>
+                                            <button id="bulk-download-btn" class="bulk-cta" type="button" aria-describedby="bulk-export-count bulk-check" disabled>
+                                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>
+                                                </svg>
+                                                Download ZIP
+                                            </button>
+                                            <a id="bulk-save-again" class="bulk-cta" hidden download aria-describedby="bulk-check">Download ZIP again</a>
+                                        </div>
+                                        <div id="bulk-check" role="status" aria-atomic="true"></div>
+                                    </div>
+                                    <header class="bulk-section-head bulk-section-head--row">
+                                        <h2 class="bulk-section-title">Photo size</h2>
+                                        <a id="bulk-jump" href="#bulk-photo-preview">Preview photos</a>
                                     </header>
 
-                                    <div class="bulk-format-tabs" role="group" aria-label="Bulk export format">
-                                        <button type="button" class="bulk-format-tab active" data-format="jpg" aria-pressed="true">JPG</button>
-                                        <button type="button" class="bulk-format-tab" data-format="png" aria-pressed="false">PNG</button>
-                                        <button type="button" class="bulk-format-tab" data-format="webp" aria-pressed="false">WEBP</button>
-                                        <button type="button" class="bulk-format-tab" data-format="tga" aria-pressed="false">TGA</button>
+                                    <div class="bulk-chip-row" role="group" aria-label="Photo size">
+                                        <button type="button" class="resize-chip bulk-resize-chip" data-scale="25">25%</button>
+                                        <button type="button" class="resize-chip bulk-resize-chip" data-scale="50">50%</button>
+                                        <button type="button" class="resize-chip bulk-resize-chip active" data-scale="100">Original</button>
                                     </div>
 
-                                    <div class="bulk-controls-card bulk-controls-card-inline">
-                                        <div class="bulk-resize-block">
-                                            <div class="bulk-resize-mode-tabs" role="group" aria-label="Bulk resize mode">
-                                                <button type="button" class="bulk-resize-mode-tab active" data-mode="scale" aria-pressed="true">Scale %</button>
-                                                <button type="button" class="bulk-resize-mode-tab" data-mode="fixed" aria-pressed="false">Fixed size</button>
+                                    <details id="bulk-settings" class="raster-more">
+                                        <summary>Custom size and format</summary>
+                                        <div class="bulk-controls-card bulk-controls-card-inline">
+                                            <div class="bulk-resize-block">
+                                                <div class="bulk-resize-mode-tabs" role="group" aria-label="Bulk resize mode">
+                                                    <button type="button" class="bulk-resize-mode-tab active" data-mode="scale" aria-pressed="true">Percentage</button>
+                                                    <button type="button" class="bulk-resize-mode-tab" data-mode="fixed" aria-pressed="false">Fixed size</button>
+                                                </div>
+
+                                                <div class="bulk-resize-panel" data-mode-panel="scale">
+                                                    <div class="bulk-input-row">
+                                                        <label class="bulk-input-label" for="bulk-resize-custom">Scale</label>
+                                                        <div class="bulk-input-shell">
+                                                            <input id="bulk-resize-custom" required type="number" min="1" max="500" inputmode="numeric" class="bulk-input" placeholder="100">
+                                                            <span class="bulk-input-suffix">%</span>
+                                                        </div>
+                                                        <button type="button" class="resize-chip bulk-resize-chip" data-scale="200">200%</button>
+                                                        <button type="button" class="resize-chip bulk-resize-chip" data-scale="300">300%</button>
+                                                    </div>
+                                                </div>
+
+                                                <div class="bulk-resize-panel hidden" data-mode-panel="fixed">
+                                                    <div class="bulk-input-row bulk-input-row--wide">
+                                                        <label>Width (px)
+                                                            <input id="bulk-target-width" required type="number" min="1" max="16384" inputmode="numeric" class="bulk-input">
+                                                        </label>
+                                                        <label>Height (px)
+                                                            <input id="bulk-target-height" required type="number" min="1" max="16384" inputmode="numeric" class="bulk-input">
+                                                        </label>
+                                                    </div>
+                                                    <div class="bulk-input-row">
+                                                        <label for="bulk-fit-mode" class="bulk-input-label">Fit</label>
+                                                        <div class="bulk-select-shell">
+                                                            <select id="bulk-fit-mode" aria-label="How to fit each photo" class="bulk-select">
+                                                                <option value="contain">Show all, add space</option>
+                                                                <option value="cover">Fill and crop edges</option>
+                                                                <option value="stretch">Stretch to fit</option>
+                                                            </select>
+                                                        </div>
+                                                    </div>
+                                                </div>
                                             </div>
 
-                                            <div class="bulk-resize-panel" data-mode-panel="scale">
-                                                <div class="bulk-chip-row">
-                                                    <button class="resize-chip bulk-resize-chip" data-scale="25">25%</button>
-                                                    <button class="resize-chip bulk-resize-chip" data-scale="50">50%</button>
-                                                    <button class="resize-chip bulk-resize-chip active" data-scale="100">100%</button>
-                                                    <button class="resize-chip bulk-resize-chip" data-scale="200">200%</button>
-                                                    <button class="resize-chip bulk-resize-chip" data-scale="300">300%</button>
-                                                </div>
-                                                <details class="raster-more bulk-custom">
-                                                <summary>Custom percentage</summary>
-                                                <div class="bulk-input-row">
-                                                    <span class="bulk-input-label">Custom</span>
-                                                    <div class="bulk-input-shell">
-                                                        <input id="bulk-resize-custom" aria-label="Custom percentage" required type="number" min="1" max="500" class="bulk-input" placeholder="100">
-                                                        <span class="bulk-input-suffix">%</span>
-                                                    </div>
-                                                    <button id="apply-bulk-custom-resize" class="bulk-apply-btn">Apply</button>
-                                                </div>
-                                                </details>
+                                            <h2 class="bulk-section-title">Save photos as</h2>
+                                            <div class="bulk-format-tabs" role="group" aria-label="Save photos as">
+                                                <button type="button" class="bulk-format-tab" data-format="jpg" aria-pressed="false">JPG</button>
+                                                <button type="button" class="bulk-format-tab active" data-format="png" aria-pressed="true">PNG</button>
+                                                <button type="button" class="bulk-format-tab" data-format="webp" aria-pressed="false">WebP</button>
+                                                <button type="button" class="bulk-format-tab" data-format="tga" aria-pressed="false">TGA</button>
                                             </div>
-
-                                            <div class="bulk-resize-panel hidden" data-mode-panel="fixed">
-                                                <div class="bulk-input-row bulk-input-row--wide">
-                                                    <div class="bulk-input-shell">
-                                                        <input id="bulk-target-width" aria-label="Width in pixels" required type="number" min="1" max="16384" class="bulk-input" placeholder="Width">
-                                                    </div>
-                                                    <span class="bulk-input-x">×</span>
-                                                    <div class="bulk-input-shell">
-                                                        <input id="bulk-target-height" aria-label="Height in pixels" required type="number" min="1" max="16384" class="bulk-input" placeholder="Height">
-                                                        <span class="bulk-input-suffix">px</span>
-                                                    </div>
-                                                    <button id="apply-bulk-fixed-size" class="bulk-apply-btn">Apply</button>
-                                                </div>
-                                                <div class="bulk-input-row">
-                                                    <span class="bulk-input-label">Fit</span>
-                                                    <div class="bulk-select-shell">
-                                                        <select id="bulk-fit-mode" aria-label="How to fit each photo" class="bulk-select">
-                                                            <option value="contain">Show all, add space</option>
-                                                            <option value="cover">Fill and crop edges</option>
-                                                            <option value="stretch">Stretch to fit</option>
-                                                        </select>
-                                                    </div>
-                                                </div>
-                                            </div>
+                                            <p id="bulk-format-hint"></p>
                                         </div>
+                                    </details>
 
+                                    <details class="raster-more bulk-options">
+                                        <summary>File names and transparency</summary>
                                         <div class="bulk-inline-actions">
-                                            <label id="bulk-alpha-toggle" class="bulk-toggle">
-                                                <input id="bulk-preserve-alpha" type="checkbox" checked>
-                                                <span class="bulk-toggle-track"><span class="bulk-toggle-thumb"></span></span>
-                                                <span class="bulk-toggle-label">Keep transparency</span>
-                                            </label>
-
                                             <label id="bulk-keep-names-toggle" class="bulk-toggle">
                                                 <input id="bulk-keep-names" type="checkbox" checked>
                                                 <span class="bulk-toggle-track"><span class="bulk-toggle-thumb"></span></span>
                                                 <span class="bulk-toggle-label">Keep file names</span>
                                             </label>
-
+                                            <label id="bulk-alpha-toggle" class="bulk-toggle">
+                                                <input id="bulk-preserve-alpha" type="checkbox" checked>
+                                                <span class="bulk-toggle-track"><span class="bulk-toggle-thumb"></span></span>
+                                                <span class="bulk-toggle-label">Keep transparency</span>
+                                            </label>
                                         </div>
                                         <div class="bulk-rename" id="bulk-rename" hidden>
-                                            <label for="bulk-output-name">Name the set</label>
+                                            <label for="bulk-output-name">Name for the ZIP and photos</label>
                                             <input id="bulk-output-name" type="text" maxlength="80" autocomplete="off">
                                             <small id="bulk-name-preview"></small>
                                         </div>
-                                        <p id="bulk-check" role="status"></p>
-                                        <div class="folio-bulk-export">
-                                            <div class="folio-bulk-result">
-                                                <p id="bulk-export-count"></p>
-                                                <strong id="bulk-total-saved">—</strong>
-                                                <span id="bulk-total-saved-percent"></span>
-                                            </div>
-                                            <button id="bulk-download-btn" class="bulk-cta" type="button" disabled>
-                                                <span class="bulk-cta-label">Download ZIP</span>
-                                                <span class="bulk-cta-icon" aria-hidden="true">
-                                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>
-                                                </span>
-                                            </button>
-                                        </div>
-                                    </div>
+                                    </details>
 
                                     <!-- Batch edits: one transform + colour state, applied to every image -->
-                                    <div class="bulk-controls-card bulk-batch-card">
+                                    <details class="raster-more bulk-batch-card">
+                                        <summary>Rotate, flip and filter all photos</summary>
                                         <div class="bulk-batch-head">
-                                            <div class="bulk-controls-label">Edit all photos</div>
                                             <span id="bulk-transform-readout" class="bulk-edit-readout">No transform</span>
                                         </div>
 
@@ -155,10 +158,10 @@
                                             </details>
                                         </div>
 
-                                        <p class="bulk-batch-note">These changes apply to every photo.</p>
-                                    </div>
+                                    </details>
 
-                                    <div class="bulk-list-shell bulk-result-shell">
+                                    <details class="raster-more bulk-result-shell">
+                                        <summary>All photos and output sizes</summary>
                                         <div class="bulk-list-head bulk-result-head">
                                             <span>Image</span>
                                             <span>Result</span>
@@ -167,15 +170,15 @@
                                         <div id="bulk-preview-list" class="bulk-list-body">
                                             <div class="bulk-empty-state">Choose your photos to see the result.</div>
                                         </div>
-                                    </div>
+                                    </details>
                                 </div>
                             </section>
 
-                            <!-- ─── RIGHT: Result Dashboard ─── -->
+                            <!-- Photo preview -->
                             <section id="bulk-photo-preview" tabindex="-1" class="bulk-shell bulk-shell--dashboard" aria-label="Photo preview">
                                 <div class="bulk-core">
                                     <header class="bulk-section-head bulk-section-head--row">
-                                        <h4 class="bulk-section-title">Batch output</h4>
+                                        <h2 class="bulk-section-title">Preview</h2>
                                         <div class="bulk-browse" role="group" aria-label="Preview photos">
                                             <button type="button" id="bulk-previous" class="btn-secondary">Previous</button>
                                             <span id="bulk-selected-chip" aria-live="polite">No selection</span>
@@ -196,10 +199,15 @@
                                         </div>
                                         <div class="bulk-photo-actions">
                                             <span id="bulk-photo-size"></span>
-                                            <button id="bulk-remove" class="btn-secondary" type="button">Remove photo</button>
+                                            <button id="bulk-remove" class="btn-secondary" type="button">Remove from set</button>
                                         </div>
+                                        <a class="bulk-back" href="#bulk-saving">Back to download</a>
                                         <details class="raster-more bulk-details">
-                                            <summary>Photo and ZIP details</summary>
+                                            <summary>Photo details and estimated file sizes</summary>
+                                            <div class="bulk-savings">
+                                                <strong id="bulk-total-saved"></strong>
+                                                <span id="bulk-total-saved-percent"></span>
+                                            </div>
                                             <div id="bulk-selected-path" class="bulk-selected-path"></div>
                                         <div class="bulk-detail-grid">
                                             <div class="bulk-detail-item">
@@ -276,4 +284,4 @@
                         </div>
                     </div>
 
-<footer id="bulk-download-footer" data-tab-footer="bulk" class="hidden p-4 border-t border-gray-700 bg-gray-800 flex-shrink-0"></footer>
+<footer id="bulk-download-footer" data-tab-footer="bulk" class="hidden"></footer>

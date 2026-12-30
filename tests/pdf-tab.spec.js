@@ -146,7 +146,7 @@ test('tab slugs support direct visits and browser history', async ({ page }) => 
     await page.goto('/bulk');
     await expect(page).toHaveURL(/\/bulk$/);
     await expect(page.locator('.segmented-control-tab[data-tab="bulk"]')).toHaveClass(/active/);
-    await expect(page.locator('#tab-bulk')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Choose photos' })).toBeVisible();
 
     await page.locator('.segmented-control-tab[data-tab="pdf"]').click();
     await expect(page).toHaveURL(/\/pdf$/);
@@ -155,7 +155,7 @@ test('tab slugs support direct visits and browser history', async ({ page }) => 
     await page.goBack();
     await expect(page).toHaveURL(/\/bulk$/);
     await expect(page.locator('.segmented-control-tab[data-tab="bulk"]')).toHaveClass(/active/);
-    await expect(page.locator('#tab-bulk')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Choose photos' })).toBeVisible();
 });
 
 test('Bambu 3D clean URL opens the named 3D entrypoint', async ({ page }) => {
